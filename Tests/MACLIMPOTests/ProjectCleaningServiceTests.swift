@@ -50,4 +50,68 @@ final class ProjectCleaningServiceTests: XCTestCase {
             ["app/build", "mobile/build", "py/dist", "web/node_modules"]
         )
     }
+
+    func testNextRequiresDependencyAndSkipsLockedBuilds() throws {
+        try make("next/package.json")
+        try Data(#"{"dependencies":{"next":"16"}}"#.utf8).write(to: root.appendingPathComponent("next/package.json"))
+        try make("next/.next/cache/data")
+        try make("plain/package.json")
+        try make("plain/.next/cache/data")
+        XCTAssertEqual(artifacts(), ["next/.next"])
+        try make("next/.next/dev/lock")
+        XCTAssertEqual(artifacts(), [])
+    }
+
+    func testDotnetRequiresProjectFileAndDoesNotSelectArbitraryBinFolders() throws {
+        try make("api/Api.csproj")
+        try make("api/bin/Debug/app.dll")
+        try make("api/obj/project.assets.json")
+        try make("scripts/bin/tool")
+        try make("loose/obj/data")
+        try make("fake/Fake.csproj/file") // diretório não é manifesto
+        try make("fake/bin/data")
+        XCTAssertEqual(artifacts().sorted(), ["api/bin", "api/obj"])
+    }
+
+    func testSwiftOnlySelectsProductsAndPreservesDependencySources() throws {
+        try make("swift/Package.swift")
+        try make("swift/.build/arm64-apple-macosx/debug/App")
+        try make("swift/.build/arm64-apple-macosx/release/App")
+        try make("swift/.build/checkouts/Dependency/local-edit.swift")
+        try make("swift/.build/editables/Dependency/local-edit.swift")
+        try make("swift/.build/workspace-state.json")
+        try make("swift/Packages/Dependency/local-edit.swift")
+        let paths = ProjectCleaningService.artifactFolders(under: root.path)
+        XCTAssertEqual(paths.map { URL(fileURLWithPath: $0).lastPathComponent }.sorted(), ["debug", "release"])
+        XCTAssertTrue(FileManager.default
+            .fileExists(atPath: root.appendingPathComponent("swift/.build/checkouts/Dependency/local-edit.swift").path))
+    }
+
+    func testActiveProjectsAndMonoreposArePreserved() throws {
+        try make("mono/api/Api.csproj")
+        try make("mono/api/bin/app.dll")
+        let mono = root.appendingPathComponent("mono").resolvingSymlinksInPath().path
+        XCTAssertEqual(ProjectCleaningService.artifactFolders(under: root.path, activeProjectPaths: [mono]), [])
+        XCTAssertEqual(
+            ProjectCleaningService.artifactFolders(under: root.path, activeProjectPaths: [mono + "/api/bin"]),
+            []
+        )
+        XCTAssertEqual(
+            ProjectCleaningService.artifactFolders(under: root.path, activeProjectPaths: [mono + "-other"]).count,
+            1
+        )
+    }
+
+    func testSymlinksAndHiddenUnrelatedTreesAreNotFollowed() throws {
+        try make("actual/Package.swift")
+        try make("external/release/user-file")
+        try fm.createDirectory(at: root.appendingPathComponent("actual/.build"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(
+            at: root.appendingPathComponent("actual/.build/debug"),
+            withDestinationURL: root.appendingPathComponent("external/release")
+        )
+        try make(".hidden/api/Api.csproj")
+        try make(".hidden/api/bin/app.dll")
+        XCTAssertEqual(artifacts(), [])
+    }
 }
