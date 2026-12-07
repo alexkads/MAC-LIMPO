@@ -21,6 +21,29 @@ class PermissionsHelper {
         return probes.contains { fileManager.isReadableFile(atPath: $0) }
     }
 
+    /// Argumento do modo sonda, usado pelo postinstall do `.pkg`:
+    /// `MAC-LIMPO --probe-full-disk-access <arquivo>`.
+    static let probeArgument = "--probe-full-disk-access"
+
+    /// Se `arguments` pede a sonda, grava `granted`/`missing` no arquivo
+    /// seguinte e devolve o resultado; senão, `nil` (lançamento normal).
+    ///
+    /// O resultado vai para um arquivo porque o postinstall lança o app com
+    /// `open -W`, que não repassa o código de saída. E tem que ser o app — e não
+    /// o script — a fazer a checagem: o TCC responde pela identidade de quem lê.
+    static func fullDiskAccessProbeAnswer(
+        arguments: [String],
+        check: () -> Bool = hasFullDiskAccess
+    ) -> Bool? {
+        guard let index = arguments.firstIndex(of: probeArgument) else { return nil }
+        let granted = check()
+        if arguments.indices.contains(index + 1) {
+            try? (granted ? "granted" : "missing")
+                .write(toFile: arguments[index + 1], atomically: true, encoding: .utf8)
+        }
+        return granted
+    }
+
     /// Igual a `hasFullDiskAccess()`, mas com o resultado memoizado por alguns
     /// segundos. Um scan completo consulta isto dezenas de vezes (uma por
     /// service) e o resultado não muda no meio de uma varredura.

@@ -33,17 +33,47 @@ fi
 # herdado pelo payload e o Gatekeeper recusa uma assinatura ad-hoc em quarentena.
 /usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null
 
-# Sobe o app já para o usuário que está na frente da máquina. É um app de menu
-# bar sem janela nem ícone no Dock: sem isto, uma instalação bem-sucedida não
-# mostra nada na tela e parece que não aconteceu. --welcome faz o app apontar
-# para o próprio ícone na barra de menus.
+# Tudo daqui para baixo roda como o usuário que está na frente da máquina. É um
+# app de menu bar sem janela nem ícone no Dock: sem abri-lo, uma instalação
+# bem-sucedida não mostra nada na tela e parece que não aconteceu. --welcome faz
+# o app apontar para o próprio ícone na barra de menus.
+#
+# Antes de abrir, checa o Acesso Total ao Disco. Sem ele o app só descobre a
+# falta no meio de uma limpeza (System Data) e interrompe com um alerta; aqui o
+# usuário já cai no painel certo, com o app à mão no Finder para arrastar para a
+# lista. Quem responde é o próprio app (--probe-full-disk-access, sem UI): o TCC
+# decide pela identidade de quem lê, e este script — rodando sob o
+# package_script_service — não consegue ler o TCC.db (testado: "authorization
+# denied"). Se a sonda não responder, o painel abre do mesmo jeito.
 CONSOLE_USER=$(/usr/bin/stat -f "%Su" /dev/console 2>/dev/null)
 if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ]; then
     CONSOLE_UID=$(/usr/bin/id -u "$CONSOLE_USER" 2>/dev/null)
     if [ -n "$CONSOLE_UID" ]; then
-        /bin/launchctl asuser "$CONSOLE_UID" \
-            /usr/bin/sudo -u "$CONSOLE_USER" \
-            /usr/bin/open -a "$APP" --args --welcome 2>/dev/null
+        as_user() {
+            /bin/launchctl asuser "$CONSOLE_UID" \
+                /usr/bin/sudo -u "$CONSOLE_USER" "$@" 2>/dev/null
+        }
+
+        PROBE=$(/usr/bin/mktemp /tmp/mac-limpo-fda.XXXXXX)
+        /usr/sbin/chown "$CONSOLE_USER" "$PROBE"
+        # -W espera o app sair; -n força uma instância nova só para a sonda.
+        # timeout de segurança: um app que travasse aqui travaria o instalador.
+        as_user /usr/bin/open -W -n -a "$APP" --args --probe-full-disk-access "$PROBE" &
+        PROBE_PID=$!
+        for _ in $(seq 1 20); do
+            kill -0 "$PROBE_PID" 2>/dev/null || break
+            sleep 0.5
+        done
+        kill "$PROBE_PID" 2>/dev/null
+        FDA=$(/bin/cat "$PROBE" 2>/dev/null)
+        /bin/rm -f "$PROBE"
+        echo "MAC-LIMPO: Acesso Total ao Disco ${FDA:-sem resposta}."
+
+        if [ "$FDA" != "granted" ]; then
+            as_user /usr/bin/open -R "$APP"
+            as_user /usr/bin/open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+        fi
+        as_user /usr/bin/open -a "$APP" --args --welcome
     fi
 fi
 
