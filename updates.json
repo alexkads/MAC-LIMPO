@@ -1,24 +1,26 @@
 {
-  "version": "1.3.32",
-  "date": "2026-11-12",
+  "version": "1.3.33",
+  "date": "2026-12-07",
   "important": false,
-  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.32",
+  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.33",
   "notes": {
     "en": {
-      "title": "Temp Files cleans idle sessions inside /tmp",
+      "title": "AI agent leftovers and every Rust build target",
       "changes": [
-        "Each session folder in /tmp/claude-<uid> is now judged by its own age, so an idle one goes to the Trash even while another session is active.",
-        "The same safety rules still apply: only your own files, untouched for 7 days and without sockets or pipes."
+        "New AI Agents & Test Runs category: old Maestro runs, Claude Code tool results and superseded Codex and Xcode agent versions.",
+        "Rust Targets now finds targets in agent worktrees and Claude Code scratchpads, and runs cargo clean per workspace.",
+        "Project Builds recognizes Next.js, .NET and Swift build output, and the total to free no longer counts the same folder twice."
       ],
-      "why": "A shared /tmp folder always had some session writing to it, so build caches left behind there (10 GB or more) were never cleaned."
+      "why": "AI coding agents leave gigabytes of runs, worktrees and build targets in hidden folders that no category covered."
     },
     "pt-BR": {
-      "title": "Temp Files limpa sessões paradas dentro do /tmp",
+      "title": "Sobras de agentes de IA e todos os targets Rust",
       "changes": [
-        "Cada pasta de sessão em /tmp/claude-<uid> agora é julgada pela própria idade, e uma parada vai para o Lixo mesmo com outra sessão ativa.",
-        "As mesmas regras de segurança continuam: só arquivos seus, sem mudança há 7 dias e sem sockets nem pipes."
+        "Nova categoria Agentes de IA e Testes: execuções antigas do Maestro, tool-results do Claude Code e versões superadas do Codex e dos agentes do Xcode.",
+        "Rust Targets agora acha os targets das worktrees de agentes e dos scratchpads do Claude Code, e roda cargo clean por workspace.",
+        "Project Builds reconhece builds de Next.js, .NET e Swift, e o total a liberar não conta a mesma pasta duas vezes."
       ],
-      "why": "Uma pasta compartilhada do /tmp sempre tinha alguma sessão escrevendo, e os caches de build deixados ali (10 GB ou mais) nunca eram limpos."
+      "why": "Agentes de IA deixam gigabytes de execuções, worktrees e targets em pastas ocultas que nenhuma categoria cobria."
     }
   }
 }

@@ -27,7 +27,7 @@
       
       
       <link rel="icon" href="../assets/images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -35,10 +35,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -1491,6 +1491,13 @@ e este projeto adere ao <a href="https://semver.org/lang/pt-BR/">Semantic Versio
 <h2 id="unreleased">[Unreleased]<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="adicionado">✨ Adicionado<a class="headerlink" href="#adicionado" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>AI Agents &amp; Test Runs</strong>: nova categoria para sobras de agentes de IA e de testes — execuções do Maestro com mais de 7 dias (<code>~/.maestro/tests</code>, ~135 MB de log de simulador cada), builds de simulador do app Claude paradas há 7 dias, <code>tool-results</code> das sessões do Claude Code sem uso há 30 dias (a transcrição fica), versões antigas do Codex (<code>~/.codex/packages/*/releases</code>, preservando a <code>current</code>) e dos agentes do Coding Assistant do Xcode (fica a mais nova de cada).</li>
+<li><strong>Rust Targets acha os targets das worktrees e dos scratchpads</strong>: entra nas worktrees de agentes dentro dos projetos (<code>.claude/worktrees</code>, <code>.codex/worktrees</code>, <code>.worktrees</code>), desce até 5 níveis nas pastas ocultas da home (<code>~/.codex/worktrees/&lt;nome&gt;/target</code>) e varre os scratchpads do Claude Code em <code>/tmp/claude-&lt;uid&gt;</code>. Targets de worktree e scratchpad só entram depois de uma hora sem build.</li>
+<li><strong>IDE Cache</strong> cobre as extensões obsoletas do Antigravity IDE (<code>~/.antigravity-ide/extensions</code>) e <strong>Dev Packages</strong> limpa <code>~/.gradle/.tmp</code>.</li>
+<li><strong>Caminhos com curinga e "manter a mais nova"</strong> nos serviços baseados em caminho (<code>CleanTarget(keepNewest:)</code>).</li>
+<li><strong>Cargo clean por workspace</strong>: Rust Targets consulta os diretórios reais de saída via Cargo, inclui caches abaixo de 50 MB, elimina duplicatas de workspace e executa <code>cargo clean</code> nos projetos validados; builds ativos ficam fora do total. A confirmação informa a remoção definitiva dos artefatos.</li>
+<li><strong>Artefatos de projetos Next.js, .NET e Swift</strong>: Project Builds reconhece <code>.next</code>, <code>bin</code>/<code>obj</code> e produtos Swift com manifesto; preserva dependências Swift editáveis, ignora links e verifica processos ativos antes da limpeza.</li>
+<li><strong>Estimativa conjunta por caminhos únicos</strong>: confirmação de limpeza e scan dos Atalhos/Siri unem os caminhos medidos pelos serviços, evitando somar novamente caches já abrangidos por System Data.</li>
 <li><strong>Atualização automática, como no VintageLightbox</strong>: com as Command Line Tools ou o Xcode, a versão nova é compilada sozinha em segundo plano (<code>nice</code>), sem clique e sem fechar o app — o <code>install.sh --in-background</code> troca o bundle no disco; a faixa diz "Versão X instalada — entra na próxima abertura, ou Reabrir Agora" e sai uma notificação. A versão instalada é conferida no disco; uma falha não é retentada sozinha por 24 h; uma trava impede dois instaladores e um app reaberto no meio retoma o acompanhamento.</li>
 <li><strong>Aviso de versão nova</strong>: como no VintageLightbox, sem GitHub Actions nem conta de desenvolvedor da Apple. O app lê <code>docs/updates.json</code> (raw.githubusercontent, com o GitHub Pages de reserva) ao abrir e de hora em hora; com versão nova, o ícone da barra de menus ganha um ponto, o popover mostra uma faixa com as novidades (Atualizar · Novidades · Depois) e sai uma notificação do macOS, uma vez por versão. <em>Atualizar</em> roda o <code>install.sh</code> em segundo plano e o app reabre sozinho na versão nova; sem ferramentas de compilação, abre a página de download. <em>Procurar Atualizações…</em> nos Ajustes.</li>
 <li><strong>Inglês e português</strong>: o app inteiro (popover, Disk X-Ray, alertas, mensagens de escaneamento e de erro, App Intents) segue o idioma do macOS — português do Brasil ou inglês. Textos que estavam em português no código viraram inglês com tradução; os nomes das categorias ganharam <code>displayName</code> traduzido (o <code>rawValue</code> segue como identidade). Catálogo em <code>Localization/Localizable.xcstrings</code>, atualizado por <code>make strings</code>; um teste falha se faltar tradução ou se um marcador (<code>%@</code>) mudar. A recomendação da Apple Intelligence responde no idioma do sistema.</li>
@@ -1847,10 +1854,10 @@ e este projeto adere ao <a href="https://semver.org/lang/pt-BR/">Semantic Versio
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "navigation.footer", "content.code.copy", "content.action.edit", "search.suggest", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "navigation.footer", "content.code.copy", "content.action.edit", "search.suggest", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
