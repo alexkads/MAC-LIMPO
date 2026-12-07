@@ -200,7 +200,7 @@ class MenuBarViewModel: ObservableObject {
             return
         }
 
-        let totalSize = categories.reduce(Int64(0)) { $0 + (scanResults[$1]?.estimatedSize ?? 0) }
+        let totalSize = ScanResult.totalEstimatedSize(categories.compactMap { scanResults[$0] })
         let title = categories.count == 1
             ? String(localized: "Clean \(categories[0].displayName)?")
             : String(localized: "Clean \(categories.count) categories?")

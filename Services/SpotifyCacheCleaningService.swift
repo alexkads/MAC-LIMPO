@@ -38,6 +38,7 @@ class SpotifyCacheCleaningService: BaseCleaningService, CleaningService, @unchec
 
     func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         for path in spotifyPaths {
@@ -46,6 +47,7 @@ class SpotifyCacheCleaningService: BaseCleaningService, CleaningService, @unchec
                     let size = fileHelper.sizeOfDirectory(atPath: resolvedPath)
                     if size > 0 {
                         totalSize += size
+                        pathSizes[resolvedPath] = size
                         let displayName = (resolvedPath as NSString).lastPathComponent
                         items.append("\(displayName): \(fileHelper.formatBytes(size))")
                     }
@@ -61,7 +63,8 @@ class SpotifyCacheCleaningService: BaseCleaningService, CleaningService, @unchec
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 

@@ -124,6 +124,7 @@ final class BrowserCacheCleaningService: BaseCleaningService, CleaningService, @
 
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         progress?(String(localized: "Scanning browser caches…"))
@@ -131,12 +132,19 @@ final class BrowserCacheCleaningService: BaseCleaningService, CleaningService, @
             let size = fileHelper.sizeOfDirectory(atPath: entry.path)
             if size > 0 {
                 totalSize += size
+                pathSizes[entry.path] = size
                 items.append("\(entry.name): \(fileHelper.formatBytes(size))")
             }
         }
 
         logger.log("Scan Browser Cache concluído: \(fileHelper.formatBytes(totalSize))", level: .info)
-        return ScanResult(category: category, estimatedSize: totalSize, itemCount: items.count, items: items)
+        return ScanResult(
+            category: category,
+            estimatedSize: totalSize,
+            itemCount: items.count,
+            items: items,
+            pathSizes: pathSizes
+        )
     }
 
     func clean() async -> CleaningResult {

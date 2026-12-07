@@ -33,6 +33,7 @@ class CreativeAppsCleaningService: BaseCleaningService, CleaningService, @unchec
 
     func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         for (name, paths) in creativePaths {
@@ -44,6 +45,7 @@ class CreativeAppsCleaningService: BaseCleaningService, CleaningService, @unchec
                     let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
                     if size > 0 {
                         toolSize += size
+                        pathSizes[expandedPath] = size
                     }
                 }
             }
@@ -58,7 +60,8 @@ class CreativeAppsCleaningService: BaseCleaningService, CleaningService, @unchec
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 

@@ -16,6 +16,7 @@ class LogsCleaningService: BaseCleaningService, CleaningService, @unchecked Send
 
     func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         for path in logPaths {
@@ -27,6 +28,7 @@ class LogsCleaningService: BaseCleaningService, CleaningService, @unchecked Send
                     let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                     if size > 0 {
                         totalSize += size
+                        pathSizes[expandedPath] = size
                         let pathName = (expandedPath as NSString).lastPathComponent
                         items.append("\(pathName): \(fileHelper.formatBytes(size))")
                     }
@@ -38,7 +40,8 @@ class LogsCleaningService: BaseCleaningService, CleaningService, @unchecked Send
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 

@@ -10,6 +10,7 @@ class MessagesAttachmentsCleaningService: BaseCleaningService, CleaningService, 
 
     func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         for path in messagesPaths {
@@ -18,6 +19,7 @@ class MessagesAttachmentsCleaningService: BaseCleaningService, CleaningService, 
                 let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
                 if size > 0 {
                     totalSize += size
+                    pathSizes[expandedPath] = size
                     let pathName = (path as NSString).lastPathComponent
                     items.append("\(pathName): \(fileHelper.formatBytes(size))")
                 }
@@ -32,7 +34,8 @@ class MessagesAttachmentsCleaningService: BaseCleaningService, CleaningService, 
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 

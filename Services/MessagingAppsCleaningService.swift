@@ -67,6 +67,7 @@ class MessagingAppsCleaningService: BaseCleaningService, CleaningService, @unche
 
     func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         logger.log("Iniciando escaneamento de apps de mensagens", level: .info)
@@ -77,7 +78,9 @@ class MessagingAppsCleaningService: BaseCleaningService, CleaningService, @unche
             for path in paths {
                 let expandedPath = fileHelper.expandPath(path)
                 if fileHelper.fileExists(atPath: expandedPath) {
-                    appSize += fileHelper.sizeOfDirectory(atPath: expandedPath)
+                    let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                    appSize += size
+                    pathSizes[expandedPath] = size
                 }
             }
 
@@ -102,7 +105,8 @@ class MessagingAppsCleaningService: BaseCleaningService, CleaningService, @unche
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 

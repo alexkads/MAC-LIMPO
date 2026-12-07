@@ -44,6 +44,7 @@ class AdobeCleaningService: BaseCleaningService, CleaningService, @unchecked Sen
 
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         logger.log("Iniciando scan de caches da Adobe", level: .info)
@@ -56,6 +57,7 @@ class AdobeCleaningService: BaseCleaningService, CleaningService, @unchecked Sen
                     let size = fileHelper.sizeOfDirectory(atPath: resolvedPath)
                     if size > 0 {
                         totalSize += size
+                        pathSizes[resolvedPath] = size
                         let displayName = (resolvedPath as NSString).lastPathComponent
                         items.append("\(displayName): \(fileHelper.formatBytes(size))")
                         logger.log("Encontrado: \(displayName) - \(fileHelper.formatBytes(size))", level: .debug)
@@ -75,7 +77,8 @@ class AdobeCleaningService: BaseCleaningService, CleaningService, @unchecked Sen
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 
@@ -113,7 +116,8 @@ class AdobeCleaningService: BaseCleaningService, CleaningService, @unchecked Sen
                         bytesRemoved += size
                         logger.log("Removido: \(resolvedPath) - \(fileHelper.formatBytes(size))", level: .debug)
                     } catch {
-                        let errorMsg = String(localized: "Failed to clean \(resolvedPath): \(error.localizedDescription)")
+                        let errorMsg =
+                            String(localized: "Failed to clean \(resolvedPath): \(error.localizedDescription)")
                         errors.append(errorMsg)
                         logger.log(errorMsg, level: .error)
                     }

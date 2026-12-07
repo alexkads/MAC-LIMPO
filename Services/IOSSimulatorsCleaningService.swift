@@ -62,6 +62,10 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
 
         let plan = await devicePlan()
         totalSize += plan.cleanableSize
+        let devicesRoot = fileHelper.expandPath("~/Library/Developer/CoreSimulator/Devices")
+        let pathSizes = Dictionary((plan.delete + plan.erase).map {
+            (devicesRoot + "/" + $0.udid + "/data", $0.dataSize)
+        }, uniquingKeysWith: max)
         for device in plan.delete {
             items.append("Unavailable \(device.label): \(fileHelper.formatBytes(device.dataSize))")
         }
@@ -107,7 +111,8 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 
