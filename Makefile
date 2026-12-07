@@ -61,9 +61,16 @@ clean:
 
 # ---------------------------------------------------------------- site (MkDocs)
 DOCS_VENV ?= .venv
+# O mkdocs-material exige Python 3.11+; o python3 do macOS é 3.9. Pega o primeiro
+# interpretador novo o bastante (troque com `make docs DOCS_PYTHON=...`).
+DOCS_PYTHON ?= $(shell for p in python3.14 python3.13 python3.12 python3.11 python3; do \
+	command -v $$p >/dev/null 2>&1 && $$p -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null \
+	&& { command -v $$p; break; }; done)
 
 $(DOCS_VENV)/bin/mkdocs: requirements-docs.txt
-	python3 -m venv $(DOCS_VENV)
+	@test -n "$(DOCS_PYTHON)" && "$(DOCS_PYTHON)" -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
+		|| { echo "O site precisa de Python 3.11+ (achado: '$(DOCS_PYTHON)'). Instale com: brew install python@3.13" >&2; exit 1; }
+	"$(DOCS_PYTHON)" -m venv --clear $(DOCS_VENV)
 	$(DOCS_VENV)/bin/pip install -q -r requirements-docs.txt
 
 docs: $(DOCS_VENV)/bin/mkdocs
