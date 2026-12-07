@@ -22,7 +22,7 @@ struct ScanStorageIntent: AppIntent {
             return results
         }
 
-        let total = results.reduce(Int64.zero) { $0 + $1.estimatedSize }
+        let total = ScanResult.totalEstimatedSize(results)
         let size = FileSystemHelper.shared.formatBytes(total)
         let categories = results.filter { $0.estimatedSize > 0 }.count
         let message = String(
@@ -36,13 +36,13 @@ struct ScanStorageIntent: AppIntent {
 struct CleanAllStorageIntent: AppIntent {
     static let title: LocalizedStringResource = "Clean Mac Storage"
     static let description = IntentDescription(
-        "Moves eligible MAC-LIMPO items to the Trash after confirmation."
+        "Cleans eligible MAC-LIMPO targets after confirmation."
     )
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         try await requestConfirmation(
             actionName: .continue,
-            dialog: IntentDialog("This will move eligible cleaning targets to the Trash. Continue?")
+            dialog: IntentDialog("This will clean eligible targets. Rust projects use cargo clean, which permanently deletes build artifacts. Continue?")
         )
 
         // Como no Clean All do popover, a Lixeira fica de fora: esvaziá-la aqui

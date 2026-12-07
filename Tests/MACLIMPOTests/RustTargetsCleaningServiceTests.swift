@@ -79,9 +79,63 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         // Pasta visível: não é o que esta busca rasa cobre.
         try makeFolder("Documentos/target", in: home, tag: cargoTag, rustcInfo: true)
         // Fundo demais.
-        try makeFolder(".app/a/target", in: home, tag: cargoTag, rustcInfo: true)
+        try makeFolder(".app/a/b/c/d/e/target", in: home, tag: cargoTag, rustcInfo: true)
 
         XCTAssertTrue(RustTargetsCleaningService.hiddenCargoTargets(inHome: home.path).isEmpty)
+    }
+
+    /// Worktrees de agentes na home ficam mais fundo que a busca antiga alcançava.
+    func testFindsCargoTargetsInAgentWorktreesUnderHiddenHomeFolders() throws {
+        let home = try makeHome()
+        try makeFolder(".codex/worktrees/migracao/target", in: home, tag: cargoTag, rustcInfo: true)
+        try makeFolder(".codex/worktrees/outra/crates/app/target", in: home, tag: cargoTag, rustcInfo: true)
+        try makeFolder(".codex/worktrees/outra/node_modules/x/target", in: home, tag: cargoTag, rustcInfo: true)
+
+        XCTAssertEqual(
+            Set(RustTargetsCleaningService.hiddenCargoTargets(inHome: home.path).map(\.displayName)),
+            [".codex/worktrees/migracao/target", ".codex/worktrees/outra/crates/app/target"]
+        )
+    }
+
+    /// Scratchpads do Claude Code: só os parados há mais de uma hora entram.
+    func testScratchpadTargetsNeedToBeIdle() throws {
+        let tmp = try makeHome()
+        let claude = tmp.appendingPathComponent("claude-501")
+        try makeFolder("claude-501/proj/s1/scratchpad/target", in: tmp, tag: cargoTag, rustcInfo: true)
+        try makeFolder("claude-501/proj/s2/scratchpad/cargo-target", in: tmp, tag: cargoTag, rustcInfo: true)
+        try makeFolder("claude-501/proj/s2/scratchpad/cargo-target/debug/deps", in: tmp)
+        let old = Date().addingTimeInterval(-7200)
+        for path in ["proj/s1/scratchpad/target"] {
+            try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: claude.appendingPathComponent(path).path)
+        }
+        let projects = try makeHome()
+        let service = RustTargetsCleaningService(useTrash: false, projectRoot: projects.path, home: projects.path,
+                                                 agentTempRoot: claude.path)
+
+        let found = service.discoverTargetDirectories().map(\.path)
+
+        let canonical = claude.resolvingSymlinksInPath().path
+        XCTAssertEqual(found, [canonical + "/proj/s1/scratchpad/target"])
+    }
+
+    func testWorktreeManifestsInsideHiddenAgentFoldersAreDiscovered() throws {
+        let root = try makeHome()
+        for path in ["app/Cargo.toml", "app/.claude/worktrees/feat/Cargo.toml", "app/.codex/worktrees/x/Cargo.toml",
+                     "app/.hidden/Cargo.toml"] {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("[package]\n".utf8).write(to: url)
+        }
+        let canonical = root.resolvingSymlinksInPath().path
+
+        XCTAssertEqual(Set(RustTargetsCleaningService.projectManifests(under: root.path)), [
+            canonical + "/app/Cargo.toml",
+            canonical + "/app/.claude/worktrees/feat/Cargo.toml",
+            canonical + "/app/.codex/worktrees/x/Cargo.toml"
+        ])
+        XCTAssertTrue(RustTargetsCleaningService.isInsideWorktreeContainer(
+            canonical + "/app/.claude/worktrees/feat/target", under: canonical))
+        XCTAssertFalse(RustTargetsCleaningService.isInsideWorktreeContainer(canonical + "/app/target", under: canonical))
     }
 
     func testDoesNotFollowSymlinksOutOfHiddenFolders() throws {
@@ -135,4 +189,189 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         XCTAssertTrue(fileManager.fileExists(atPath: target.path), "a pasta target/ deve continuar existindo")
         XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: target.path), [], "inclusive arquivos ocultos")
     }
+    // MARK: - Cargo integration (temporary projects only)
+
+    private func write(_ relative: String, _ text: String, in root: URL) throws {
+        let file = root.appendingPathComponent(relative)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: file)
+    }
+
+    private func cargoService(in root: URL) throws -> RustTargetsCleaningService {
+        let service = RustTargetsCleaningService(useTrash: false, projectRoot: root.path, home: root.path)
+        let result = service.runCargo(["--version"], at: root.path)
+        guard result.exitCode == 0 else { throw XCTSkip("Cargo is not installed: \(result.error)") }
+        if ProcessInfo.processInfo.environment["CARGO_TARGET_DIR"] != nil {
+            throw XCTSkip("Host overrides the test project's Cargo target directory")
+        }
+        return service
+    }
+
+    func testRealWorkspaceBuildScanAndCargoClean() async throws {
+        let root = try makeHome().appendingPathComponent("workspace with 'quotes'")
+        try write("Cargo.toml", "[workspace]\nmembers=[\"crates/one\",\"crates/two\"]\nresolver=\"2\"\n", in: root)
+        for name in ["one", "two"] {
+            try write("crates/\(name)/Cargo.toml", "[package]\nname=\"\(name)\"\nversion=\"0.1.0\"\nedition=\"2021\"\n", in: root)
+            try write("crates/\(name)/src/main.rs", "fn main() { println!(\"ok\"); }", in: root)
+        }
+        try write(".cargo/config.toml", "[build]\ntarget-dir=\"custom-output\"\n", in: root)
+        let service = try cargoService(in: root)
+        let built = service.runCargo(["build", "--offline"], at: root.path, timeout: 60)
+        XCTAssertEqual(built.exitCode, 0, built.error)
+        let lockfile = try Data(contentsOf: root.appendingPathComponent("Cargo.lock"))
+        let source = try Data(contentsOf: root.appendingPathComponent("crates/one/src/main.rs"))
+        let plans = service.discoverTargetDirectories()
+        XCTAssertEqual(plans.count, 1, "workspace members must share one cleanup")
+        let plan = try XCTUnwrap(plans.first)
+        XCTAssertEqual(plan.path, root.appendingPathComponent("custom-output").resolvingSymlinksInPath().path)
+        XCTAssertNotNil(plan.manifestPath)
+        let scan = await service.scan(progress: nil)
+        XCTAssertGreaterThan(scan.estimatedSize, 0)
+        XCTAssertLessThan(scan.estimatedSize, 50 * 1024 * 1024, "small builds must also be visible")
+        XCTAssertEqual(scan.pathSizes.count, 1)
+
+        let buildLock = root.appendingPathComponent("custom-output/debug/.cargo-build-lock")
+        if !FileManager.default.fileExists(atPath: buildLock.path) { try Data().write(to: buildLock) }
+        let descriptor = open(buildLock.path, O_RDONLY)
+        defer { close(descriptor) }
+        XCTAssertEqual(flock(descriptor, LOCK_EX), 0)
+        let busyScan = await service.scan(progress: nil)
+        XCTAssertEqual(busyScan.estimatedSize, 0, "busy build must not inflate cleanable total")
+        let busyClean = await service.clean()
+        XCTAssertFalse(busyClean.success)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: plan.path))
+        flock(descriptor, LOCK_UN)
+
+        let cleaned = await service.clean()
+        XCTAssertTrue(cleaned.success, cleaned.errors.joined(separator: "\n"))
+        XCTAssertGreaterThan(cleaned.bytesRemoved, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: plan.path), "real cargo clean removes its output directory")
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("Cargo.lock")), lockfile)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("crates/one/src/main.rs")), source)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(".cargo/config.toml").path))
+    }
+
+    func testCleanPinsOutputEvenWhenConfigurationChanges() throws {
+        let root = try makeHome()
+        try write("Cargo.toml", "[package]\nname=\"pin_outputs\"\nversion=\"0.1.0\"\nedition=\"2021\"\n", in: root)
+        try write("src/main.rs", "fn main() {}", in: root)
+        try write(".cargo/config.toml", "[build]\ntarget-dir=\"unmeasured\"\nbuild-dir=\"unmeasured\"\n", in: root)
+        try makeFolder("selected", in: root, tag: cargoTag, rustcInfo: true)
+        try write("selected/debug/artifact", "regenerable", in: root)
+        try makeFolder("unmeasured", in: root, tag: cargoTag, rustcInfo: true)
+        try write("unmeasured/preserve", "not selected by scan", in: root)
+        let service = try cargoService(in: root)
+        let result = service.cleanWithCargo(targetPath: root.appendingPathComponent("selected").path,
+            manifestPath: root.appendingPathComponent("Cargo.toml").path, workingDirectory: root.path)
+        XCTAssertEqual(result.exitCode, 0, result.error)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("selected/debug/artifact").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("unmeasured/preserve").path))
+    }
+
+    func testSourceDirectoryAndInvalidCachesAreNeverCleaned() throws {
+        let root = try makeHome()
+        try write("Cargo.toml", "[package]\nname=\"keep_source\"\nversion=\"0.1.0\"\nedition=\"2021\"\n", in: root)
+        try write("src/main.rs", "fn main() {}", in: root)
+        try write(".cargo/config.toml", "[build]\ntarget-dir=\".\"\n", in: root)
+        try write("CACHEDIR.TAG", cargoTag, in: root)
+        let service = try cargoService(in: root)
+        XCTAssertTrue(service.discoverTargetDirectories().isEmpty)
+        try makeFolder("src", in: root, tag: cargoTag, rustcInfo: true)
+        let sourceResult = service.cleanWithCargo(targetPath: root.appendingPathComponent("src").path,
+            manifestPath: root.appendingPathComponent("Cargo.toml").path, workingDirectory: root.path)
+        XCTAssertNotEqual(sourceResult.exitCode, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("src/main.rs").path))
+        let invalid = root.appendingPathComponent("unmarked")
+        try write("unmarked/keep", "source", in: root)
+        let result = service.cleanWithCargo(targetPath: invalid.path,
+            manifestPath: root.appendingPathComponent("Cargo.toml").path, workingDirectory: root.path)
+        XCTAssertNotEqual(result.exitCode, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: invalid.appendingPathComponent("keep").path))
+    }
+
+    func testManifestDiscoverySkipsDependenciesBuildsAndSymlinks() throws {
+        let root = try makeHome()
+        try write("Cargo.toml", "root", in: root)
+        try write("web/src-tauri/Cargo.toml", "tauri", in: root)
+        try write("node_modules/dependency/Cargo.toml", "dependency", in: root)
+        try write("target/generated/Cargo.toml", "generated", in: root)
+        let elsewhere = try makeHome()
+        try write("Cargo.toml", "outside", in: elsewhere)
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("linked"), withDestinationURL: elsewhere)
+        let manifests = RustTargetsCleaningService.projectManifests(under: root.path)
+        XCTAssertEqual(Set(manifests), [root.appendingPathComponent("Cargo.toml").resolvingSymlinksInPath().path,
+                                      root.appendingPathComponent("web/src-tauri/Cargo.toml").resolvingSymlinksInPath().path])
+    }
+
+    func testRootLevelCargoLockProtectsCache() throws {
+        let root = try makeHome()
+        try write("target/.cargo-artifact-lock", "", in: root)
+        let lock = root.appendingPathComponent("target/.cargo-artifact-lock")
+        let descriptor = open(lock.path, O_RDONLY)
+        defer { close(descriptor) }
+        XCTAssertEqual(flock(descriptor, LOCK_EX), 0)
+        XCTAssertTrue(RustTargetsCleaningService(useTrash: false).isBuildInProgress(targetPath: root.appendingPathComponent("target").path))
+    }
+
+    func testUnavailableToolchainKeepsConventionalCacheVisibleWithoutInstalling() async throws {
+        let root = try makeHome()
+        let service = try cargoService(in: root)
+        try write("Cargo.toml", "[package]\nname=\"missing_toolchain\"\nversion=\"0.1.0\"\nedition=\"2021\"\n", in: root)
+        try write("src/main.rs", "fn main() {}", in: root)
+        try write("rust-toolchain.toml", "[toolchain]\nchannel=\"maclimpo-unavailable-toolchain\"\n", in: root)
+        try makeFolder("target", in: root, tag: cargoTag, rustcInfo: true)
+        try write("target/debug/artifact", "regenerable", in: root)
+        let plans = service.discoverTargetDirectories()
+        XCTAssertEqual(plans.count, 1)
+        XCTAssertNil(plans.first?.manifestPath, "unavailable Cargo must use the reversible fallback")
+        let scan = await service.scan(progress: nil)
+        XCTAssertGreaterThan(scan.estimatedSize, 0)
+    }
+
+    func testCancelledDiscoveryDoesNotInvokeCargo() throws {
+        let root = try makeHome()
+        try write("Cargo.toml", "irrelevant", in: root)
+        let flag = CancellationFlag()
+        flag.cancel()
+        XCTAssertTrue(RustTargetsCleaningService(useTrash: false, projectRoot: root.path, home: root.path)
+            .discoverTargetDirectories(cancellation: flag).isEmpty)
+    }
+
+    func testSeparateBuildDirectoryIsDetectedWithoutRustcInfo() throws {
+        let root = try makeHome()
+        try write("Cargo.toml", "[package]\nname=\"split_cache\"\nversion=\"0.1.0\"\nedition=\"2021\"\n", in: root)
+        try write("src/main.rs", "fn main() {}", in: root)
+        try write(".cargo/config.toml", "[build]\ntarget-dir=\"output\"\nbuild-dir=\"intermediate\"\n", in: root)
+        let service = try cargoService(in: root)
+        let result = service.runCargo(["metadata", "--offline", "--no-deps", "--format-version", "1"], at: root.path)
+        let json = try JSONSerialization.jsonObject(with: Data(result.output.utf8)) as? [String: Any]
+        guard let buildDirectory = json?["build_directory"] as? String,
+              buildDirectory.hasSuffix("/intermediate") else { throw XCTSkip("This Cargo does not expose separate build directories") }
+        try makeFolder("output", in: root, tag: cargoTag, rustcInfo: true)
+        try makeFolder("intermediate", in: root, tag: cargoTag)
+        let paths = Set(service.discoverTargetDirectories().map(\.path))
+        XCTAssertEqual(paths, Set(["output", "intermediate"].map { root.appendingPathComponent($0).resolvingSymlinksInPath().path }))
+    }
+
+    func testLegacyCacheWithoutTagIsVisibleAndUsesContentsCleanup() async throws {
+        let root = try makeHome()
+        try write("Cargo.toml", "[package]\nname=\"legacy_build\"\nversion=\"0.1.0\"\nedition=\"2021\"\n", in: root)
+        try write("src/main.rs", "fn main() {}", in: root)
+        try write("target/.rustc_info.json", #"{"rustc_fingerprint":123,"outputs":{}}"#, in: root)
+        try write("target/debug/deps/old.rlib", "regenerable", in: root)
+        let service = try cargoService(in: root)
+        let plans = service.discoverTargetDirectories()
+        XCTAssertEqual(plans.count, 1)
+        XCTAssertNotNil(plans.first?.manifestPath)
+        XCTAssertFalse(try XCTUnwrap(plans.first).usesCargoClean)
+        let scan = await service.scan(progress: nil)
+        XCTAssertGreaterThan(scan.estimatedSize, 0)
+        let result = await service.clean()
+        XCTAssertTrue(result.success, result.errors.joined(separator: "\n"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("target").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("target/debug/deps/old.rlib").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("target/CACHEDIR.TAG").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("src/main.rs").path))
+    }
+
 }

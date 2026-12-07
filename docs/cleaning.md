@@ -1,6 +1,6 @@
 # Cleaning categories
 
-MAC-LIMPO ships **46 cleaning categories**. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or *Clean All*), after a confirmation.
+MAC-LIMPO ships **47 cleaning categories**. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or *Clean All*), after a confirmation.
 
 !!! tip "Aggressive mode"
     Some categories hold back large caches that are expensive to rebuild (local AI models, all unused Docker images, old simulator runtimes, Time Machine local snapshots). Turn on **Aggressive cleaning** in the popover settings to include them.
@@ -10,6 +10,7 @@ MAC-LIMPO ships **46 cleaning categories**. Each one is scanned first — the po
 | Category | What it cleans |
 |---|---|
 | **.NET SDKs** | Remove superseded .NET SDK and runtime patches (keeps newest of each line; asks admin password) |
+| **AI Agents & Test Runs** | Remove old Maestro test runs, Claude Code tool results and superseded Codex and Xcode agent versions |
 | **AI Models** | Remove local AI model caches (Ollama/LM Studio models need aggressive mode) |
 | **AI Tools** | Clear AI tools cache (Claude, Gemini, Cursor, Copilot) |
 | **Android SDK** | Clean Gradle cache and old Android SDK data |
@@ -29,9 +30,9 @@ MAC-LIMPO ships **46 cleaning categories**. Each one is scanned first — the po
 | **NuGet Cache** | Clear the global NuGet package cache (restored on dotnet build) |
 | **Playwright** | Remove Playwright browser caches |
 | **pnpm Store** | Clean pnpm package store and dlx/metadata caches |
-| **Project Builds** | Clean node_modules and build artifacts from projects |
+| **Project Builds** | Clean node_modules, Next.js output, .NET bin/obj, and Swift build products |
 | **pub Cache** | Clear downloaded Dart/Flutter pub packages (re-fetched on pub get) |
-| **Rust Targets** | Remove Cargo target/ build directories from Rust projects |
+| **Rust Targets** | Clean Rust workspace outputs with cargo clean (permanent removal) |
 | **Terminal Logs** | Remove old terminal log files |
 | **Xcode Cache** | Clean DerivedData, device support, and build caches (keeps Archives) |
 | **Zed Cache** | Remove Zed's downloaded runtimes, language servers, and logs |
@@ -69,3 +70,47 @@ MAC-LIMPO ships **46 cleaning categories**. Each one is scanned first — the po
 | **Slack Cache** | Clear Slack cache and temp files |
 
 Something missing? [Suggest a category](https://github.com/alexkads/MAC-LIMPO/issues/new?template=feature_request.yml) or [add one yourself](development.md#adding-a-cleaning-category).
+
+### Project build safeguards
+
+Project Builds scans `~/Projects` and only offers artifacts larger than 50 MB.
+Next.js output requires a `next` dependency in `package.json`; .NET `bin`/`obj`
+requires a sibling `.csproj`, `.fsproj`, or `.vbproj`; Swift products require
+`Package.swift`. Swift checkouts, editable dependencies, and workspace state stay.
+Symbolic links and unrelated hidden folders are skipped. For these new artifacts,
+projects with a running process whose working directory is in that project (or its
+monorepo parent) are skipped. Next.js lock files also prevent cleanup. If process
+inspection fails, the new artifacts are kept. Eligibility is checked again after
+measurement, before moving items to the Trash. This is a best-effort check; a
+process can start after inspection.
+
+Combined scan estimates use the union of reported filesystem paths, so a cache
+covered by System Data and a dedicated cleaner is counted once. Individual cards
+still show what that category covers. Docker and other tool-reported amounts
+without filesystem paths remain estimates; hard links and APFS clones can also
+make the actual free-space change differ.
+
+### Rust workspaces
+
+Rust Targets discovers `Cargo.toml` files recursively under `~/Projects`, including
+Tauri applications, workspace members and agent worktrees kept in hidden folders
+(`.claude/worktrees`, `.codex/worktrees`, `.worktrees`). It also finds Cargo output
+folders by their fingerprint (`.rustc_info.json` plus Cargo's `CACHEDIR.TAG`) up to
+five levels inside hidden home folders (installer caches, `~/.codex/worktrees/…`) and
+in Claude Code scratchpads under `/tmp/claude-<uid>`. Outputs in agent worktrees and
+scratchpads only count after an hour without a build, since a session may still be
+using them. It asks `cargo metadata --no-deps
+--offline` for the output directories, from the manifest's directory so that
+project-local Cargo configuration applies. Shared workspace output is counted
+once. All nonempty caches are eligible; the former 50 MB cutoff is removed.
+Active builds are listed as skipped and excluded from the reclaimable estimate.
+
+For validated outputs, cleanup runs `cargo clean --offline`, pinned to the measured
+output path. It removes build artifacts permanently; sources, manifests, lockfiles,
+and Cargo configuration are preserved. The confirmation explains this. Cache tags
+and source paths are checked before cleanup. Older outputs with a rustc fingerprint
+but no cache tag are still detected; their contents go through the existing Trash
+cleanup instead of bypassing modern Cargo’s cache-tag protection. Cargo toolchains are never installed
+automatically. Without a usable Cargo toolchain, known conventional caches retain
+the previous Trash-based cleanup. Docker mount points keep their root directory;
+only their contents are cleaned. Hidden installer caches remain supported.

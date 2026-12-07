@@ -37,6 +37,7 @@ final class CleaningServiceRegistry: @unchecked Sendable {
             .systemData: SystemDataCleaningService(),
             .varFolders: VarFoldersCleaningService(),
             .aiTools: AIToolsCleaningService(),
+            .agentRuns: AgentRunsCleaningService(),
             .creativeApps: CreativeAppsCleaningService(),
             .podcasts: PodcastsCleaningService(),
             .appLeftovers: AppLeftoversCleaningService(),

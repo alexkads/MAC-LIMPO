@@ -61,7 +61,7 @@ Mais detalhes no [guia de instalação](https://alexkads.github.io/MAC-LIMPO/pt/
 
 <img src="docs/assets/images/menu-bar-light.png" alt="Popover do MAC-LIMPO com o uso do disco e as categorias de limpeza" width="300" align="right">
 
-**46 categorias de limpeza**, agrupadas e medidas antes de qualquer remoção:
+**47 categorias de limpeza**, agrupadas e medidas antes de qualquer remoção:
 
 - **Desenvolvimento** — DerivedData e archives do Xcode, simuladores iOS, imagens e build cache do Docker, `node_modules`, `target/` do Rust, Cargo, Go, pnpm, Bun, npm/pip, NuGet, pub (Dart/Flutter), Android SDK, SDKs do .NET, versões antigas do Node (nvm), caches de IDEs (VS Code, Cursor, JetBrains, Zed), Playwright, Cypress, Expo, modelos de IA locais.
 - **Sistema** — logs, arquivos temporários, `/var/folders`, caches de apps, Lixeira, System Data.

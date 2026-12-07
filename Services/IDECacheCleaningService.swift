@@ -112,6 +112,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         "~/.cursor/extensions",
         "~/.trae/extensions",
         "~/.antigravity/extensions",
+        "~/.antigravity-ide/extensions",
         "~/.windsurf/extensions",
         "~/.kiro/extensions"
     ]
@@ -149,7 +150,8 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         return helper.contentsOfDirectory(atPath: expanded)
             .map { (expanded as NSString).appendingPathComponent($0) }
             .filter { entry in
-                guard let project = workspaceProjectPath(entry), !helper.fileExists(atPath: project) else { return false }
+                guard let project = workspaceProjectPath(entry),
+                      !helper.fileExists(atPath: project) else { return false }
                 return !isOnUnmountedVolume(project) && !helper.hasModifications(since: cutoff, atPath: entry)
             }
             .sorted()
@@ -292,6 +294,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
 
     func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         logger.log("Iniciando escaneamento de caches de IDEs", level: .info)
@@ -317,6 +320,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
                 let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
                 if size > 0 {
                     jetBrainsSize += size
+                    pathSizes[expandedPath] = size
                     let name = (expandedPath as NSString).lastPathComponent
                     if !name.contains("Caches"), !name.contains("Logs") {
                         jetBrainsOldVersions.append(name)
@@ -343,7 +347,9 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in vscodePaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                vscodeSize += fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                vscodeSize += size
+                pathSizes[expandedPath] = size
             }
         }
         if vscodeSize > 0 {
@@ -357,7 +363,9 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in cursorPaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                cursorSize += fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                cursorSize += size
+                pathSizes[expandedPath] = size
             }
         }
         if cursorSize > 0 {
@@ -371,7 +379,9 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in otherIDEPaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                otherSize += fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                otherSize += size
+                pathSizes[expandedPath] = size
             }
         }
         if otherSize > 0 {
@@ -386,7 +396,8 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 

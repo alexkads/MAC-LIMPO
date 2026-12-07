@@ -35,6 +35,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     case systemData = "System Data"
     case varFolders = "Var Folders"
     case aiTools = "AI Tools"
+    case agentRuns = "AI Agents & Test Runs"
     case creativeApps = "Creative Apps"
     case podcasts = "Podcasts"
     case appLeftovers = "App Leftovers"
@@ -64,7 +65,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     var group: CleaningGroup {
         switch self {
         case .docker, .xcodeCache, .devPackages, .ideCache, .androidSDK, .playwright, .cargo, .homebrew, .terminalLogs,
-             .aiTools, .iosSimulators, .pnpm, .goCache, .devApiTools, .cypress,
+             .aiTools, .agentRuns, .iosSimulators, .pnpm, .goCache, .devApiTools, .cypress,
              .nugetCache, .bunCache, .pubCache,
              .nvmVersions, .azureTools, .expoCache, .zedCache, .aiModels, .dotnetSdks:
             .development
@@ -117,6 +118,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .systemData: String(localized: "System Data")
         case .varFolders: String(localized: "Var Folders")
         case .aiTools: String(localized: "AI Tools")
+        case .agentRuns: String(localized: "AI Agents & Test Runs")
         case .creativeApps: String(localized: "Creative Apps")
         case .podcasts: String(localized: "Podcasts")
         case .appLeftovers: String(localized: "App Leftovers")
@@ -173,6 +175,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .systemData: "internaldrive.fill"
         case .varFolders: "folder.fill"
         case .aiTools: "brain.head.profile"
+        case .agentRuns: "testtube.2"
         case .creativeApps: "paintpalette.fill"
         case .podcasts: "mic.fill"
         case .appLeftovers: "exclamationmark.triangle.fill"
@@ -223,6 +226,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .messagesAttachments: Color(hex: "34C759")
         case .systemData: Color(hex: "8E44AD")
         case .varFolders: Color(hex: "E67E22")
+        case .agentRuns: Color(hex: "D97757") // Claude terracotta
         case .aiTools: Color(hex: "9B59B6")
         case .creativeApps: Color(hex: "E91E63")
         case .podcasts: Color(hex: "673AB7")
@@ -307,6 +311,8 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
             String(localized: "Clean /var/folders temp caches (Chrome, Metal, clang)")
         case .aiTools:
             String(localized: "Clear AI tools cache (Claude, Gemini, Cursor, Copilot)")
+        case .agentRuns:
+            String(localized: "Remove old Maestro test runs, Claude Code tool results and superseded Codex and Xcode agent versions")
         case .creativeApps:
             String(localized: "Clean Canva, Affinity, Figma caches")
         case .podcasts:
@@ -314,9 +320,9 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .appLeftovers:
             String(localized: "Remove data from uninstalled apps (JetBrains, Trae, etc)")
         case .development:
-            String(localized: "Clean node_modules and build artifacts from projects")
+            String(localized: "Clean Node, Next.js, .NET, and Swift project build artifacts")
         case .rustTargets:
-            String(localized: "Remove Cargo target/ build directories from Rust projects")
+            String(localized: "Clean Rust workspace build artifacts with cargo clean")
         case .pnpm:
             String(localized: "Clean pnpm package store and dlx/metadata caches")
         case .goCache:
@@ -374,6 +380,9 @@ extension CleaningCategory {
             if categories.count > 1 {
                 body += " " + String(localized: "The Trash isn't emptied — empty it afterwards to reclaim that space.")
             }
+        }
+        if categories.contains(.rustTargets) {
+            body += "\n\n" + String(localized: "Rust projects use cargo clean: build artifacts are permanently deleted and rebuilt on the next build.")
         }
         if aggressiveMode {
             body += "\n\n" + String(
