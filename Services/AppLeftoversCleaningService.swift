@@ -218,7 +218,8 @@ class AppLeftoversCleaningService: BaseCleaningService, CleaningService, @unchec
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: sizes
         )
     }
 

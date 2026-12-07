@@ -39,20 +39,17 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         let ndkPath = fileHelper.expandPath("~/Library/Android/sdk/ndk")
         let oldNdks = Self.oldNdkVersions(atPath: ndkPath)
 
-        async let systemImagesSizeAsync = sumSizesInParallel([systemImagesPath])
-        async let avdSizeAsync = sumSizesInParallel([avdPath])
-        async let gradleSizeAsync = sumSizesInParallel(
-            ["~/.gradle/caches", "~/.gradle/daemon", "~/.gradle/wrapper/dists"].map(fileHelper.expandPath)
-        )
-        async let androidCacheSizeAsync = sumSizesInParallel(
-            ["~/.android/build-cache", "~/.android/cache"].map(fileHelper.expandPath)
-        )
-        async let ndkSizeAsync = sumSizesInParallel(
+        let groups = [
+            [systemImagesPath], [avdPath],
+            ["~/.gradle/caches", "~/.gradle/daemon", "~/.gradle/wrapper/dists"].map(fileHelper.expandPath),
+            ["~/.android/build-cache", "~/.android/cache"].map(fileHelper.expandPath),
             oldNdks.map { (ndkPath as NSString).appendingPathComponent($0) }
-        )
+        ]
+        let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: groups.flatMap { $0 })
+        let totals = groups.map { paths in paths.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) } }
 
         // System Images (emuladores)
-        let systemImagesSize = await systemImagesSizeAsync
+        let systemImagesSize = totals[0]
         if systemImagesSize > 0 {
             totalSize += systemImagesSize
             let images = countSystemImages(at: systemImagesPath)
@@ -61,7 +58,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         }
 
         // AVDs (emuladores criados)
-        let avdSize = await avdSizeAsync
+        let avdSize = totals[1]
         if avdSize > 0 {
             totalSize += avdSize
             let avdCount = countAVDs(at: avdPath)
@@ -70,7 +67,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         }
 
         // Gradle caches
-        let gradleSize = await gradleSizeAsync
+        let gradleSize = totals[2]
         if gradleSize > 0 {
             totalSize += gradleSize
             items.append("Gradle Cache: \(fileHelper.formatBytes(gradleSize))")
@@ -78,7 +75,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         }
 
         // Android build cache
-        let androidCacheSize = await androidCacheSizeAsync
+        let androidCacheSize = totals[3]
         if androidCacheSize > 0 {
             totalSize += androidCacheSize
             items.append("Android Build Cache: \(fileHelper.formatBytes(androidCacheSize))")
@@ -86,7 +83,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         }
 
         // NDKs antigos (a versão mais nova fica; as demais o SDK Manager re-baixa)
-        let ndkSize = await ndkSizeAsync
+        let ndkSize = totals[4]
         if ndkSize > 0 {
             totalSize += ndkSize
             items.append("Old NDKs (\(oldNdks.joined(separator: ", "))): \(fileHelper.formatBytes(ndkSize))")
@@ -99,7 +96,8 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: sizes
         )
     }
 
@@ -192,21 +190,6 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
             executionTime: executionTime,
             success: errors.isEmpty
         )
-    }
-
-    /// Soma o tamanho de vários paths (já expandidos) medindo em paralelo.
-    /// Paths inexistentes contam zero.
-    private func sumSizesInParallel(_ expandedPaths: [String]) async -> Int64 {
-        await withTaskGroup(of: Int64.self) { group in
-            for path in expandedPaths where fileHelper.fileExists(atPath: path) {
-                group.addTask { await self.fileHelper.sizeOfDirectoryAsync(atPath: path) }
-            }
-            var total: Int64 = 0
-            for await size in group {
-                total += size
-            }
-            return total
-        }
     }
 
     private func cleanOldNdks(bytesRemoved: inout Int64, filesRemoved: inout Int, errors: inout [String]) {

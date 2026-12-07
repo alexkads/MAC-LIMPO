@@ -13,6 +13,7 @@ class DevPackagesCleaningService: BaseCleaningService, CleaningService, @uncheck
         // Yarn 2+ (Berry) guarda o cache global aqui, fora de ~/Library/Caches
         ("Yarn Berry", "~/.yarn/berry/cache"),
         ("Gradle", "~/.gradle/caches"),
+        ("Gradle temp", "~/.gradle/.tmp"),
         ("Go Build", "~/Library/Caches/go-build"),
         ("TypeScript", "~/Library/Caches/typescript"),
         ("Postman Updates", "~/Library/Caches/com.postmanlabs.mac.ShipIt"),
@@ -41,8 +42,10 @@ class DevPackagesCleaningService: BaseCleaningService, CleaningService, @uncheck
 
         var totalSize: Int64 = 0
         var items: [String] = []
+        var pathSizes: [String: Int64] = [:]
         for entry in measured where entry.size > 0 {
             totalSize += entry.size
+            pathSizes[fileHelper.expandPath(cachePaths[entry.index].1)] = entry.size
             items.append("\(entry.name): \(fileHelper.formatBytes(entry.size))")
         }
 
@@ -50,7 +53,8 @@ class DevPackagesCleaningService: BaseCleaningService, CleaningService, @uncheck
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 

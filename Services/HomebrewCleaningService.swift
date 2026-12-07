@@ -86,7 +86,7 @@ final class HomebrewCleaningService: BaseCleaningService, CleaningService, @unch
         var estimated = cached.estimatedSize
 
         guard await runBlocking({ self.hasBrew }) else {
-            return ScanResult(category: category, estimatedSize: estimated, itemCount: items.count, items: items)
+            return ScanResult(category: category, estimatedSize: estimated, itemCount: items.count, items: items, pathSizes: cached.pathSizes)
         }
 
         progress?(String(localized: "Checking Homebrew…"))
@@ -117,7 +117,7 @@ final class HomebrewCleaningService: BaseCleaningService, CleaningService, @unch
             }
         }
 
-        return ScanResult(category: category, estimatedSize: estimated, itemCount: items.count, items: items)
+        return ScanResult(category: category, estimatedSize: estimated, itemCount: items.count, items: items, pathSizes: cached.pathSizes)
     }
 
     // MARK: - Clean

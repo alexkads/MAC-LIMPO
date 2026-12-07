@@ -14,134 +14,308 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     let category: CleaningCategory = .rustTargets
 
     /// Raiz varrida em busca de crates. Mesma convenção do `ProjectCleaningService`.
-    private let projectRoot = "~/Projects"
+    private let projectRoot: String
+    private let home: String
 
-    /// Abaixo disso o diretório não paga o ruído de aparecer na lista.
-    private let minimumSize: Int64 = 50 * 1024 * 1024
+    /// Produção inclui todo cache não vazio; testes podem ajustar o limite.
+    private let minimumSize: Int64
 
-    /// Diretórios que nunca contêm um crate e custam caro para percorrer — um
-    /// único `node_modules` tem centenas de milhares de arquivos. Pular esses é
-    /// a maior parte do ganho de tempo do scan. (Os ocultos, como `.git`, já
-    /// saem por `skipsHiddenFiles`.)
-    private let prunedDirectories: Set<String> = [
-        "node_modules", "Pods", "DerivedData", "dist", "build", "vendor"
-    ]
-
-    /// Lixeira por padrão (reversível); os testes desligam para não encher a Lixeira real.
+    /// Caches sem manifesto e pontos de montagem mantêm o caminho pela Lixeira.
+    /// Projetos resolvidos pelo Cargo usam cargo clean (remoção definitiva).
     private let useTrash: Bool
 
-    init(useTrash: Bool = true) {
+    /// Pasta onde o Claude Code guarda os scratchpads das sessões
+    /// (`claude-<uid>/<projeto>/<sessão>/scratchpad`). Um `CARGO_TARGET_DIR`
+    /// posto ali passa de 20 GB e fica para trás quando a sessão acaba.
+    private let agentTempRoot: String
+
+    /// Quanto tempo um target de worktree ou scratchpad precisa ficar sem build.
+    private let agentIdleInterval: TimeInterval
+
+    /// Pastas ocultas dentro de um projeto que guardam worktrees de agentes.
+    static let worktreeContainers: Set<String> = [".claude", ".codex", ".worktrees"]
+
+    init(useTrash: Bool = true, projectRoot: String = "~/Projects", home: String = NSHomeDirectory(), minimumSize: Int64 = 0,
+         agentTempRoot: String = "/private/tmp/claude-\(getuid())", agentIdleInterval: TimeInterval = 3600) {
         self.useTrash = useTrash
+        self.projectRoot = projectRoot
+        self.home = home
+        self.minimumSize = minimumSize
+        self.agentTempRoot = URL(fileURLWithPath: agentTempRoot).resolvingSymlinksInPath().path
+        self.agentIdleInterval = agentIdleInterval
+    }
+
+    struct TargetPlan: Sendable {
+        let path: String
+        let displayName: String
+        /// Nil para caches sem manifesto: mantêm a limpeza reversível anterior.
+        let manifestPath: String?
+        let workingDirectory: String?
+        let usesCargoClean: Bool
+
+        init(path: String, displayName: String, manifestPath: String?, workingDirectory: String?, usesCargoClean: Bool = true) {
+            self.path = path
+            self.displayName = displayName
+            self.manifestPath = manifestPath
+            self.workingDirectory = workingDirectory
+            self.usesCargoClean = manifestPath != nil && usesCargoClean
+        }
+    }
+
+    private struct CargoMetadata: Decodable {
+        let workspace_root: String
+        let target_directory: String
+        let build_directory: String?
+        let packages: [CargoPackage]
+    }
+
+    private struct CargoPackage: Decodable {
+        let manifest_path: String
+        let targets: [CargoTarget]
+    }
+
+    private struct CargoTarget: Decodable {
+        let src_path: String
     }
 
     /// Um `target/` do cargo já medido.
     private struct Candidate {
-        let path: String
+        let plan: TargetPlan
+        var path: String { plan.path }
+        var displayName: String { plan.displayName }
         let size: Int64
-        /// Caminho relativo à raiz varrida, para exibição.
-        let displayName: String
     }
 
     // MARK: - Descoberta
 
-    /// Enumera `projectRoot` atrás de `target/` com um `Cargo.toml` irmão.
+    /// Resolve as saídas dos manifestos sob projectRoot usando o Cargo.
     /// Compartilhado por `scan` e `clean` para os dois nunca divergirem.
     ///
     /// A varredura de diretórios bloqueia, então roda fora do pool cooperativo; os
-    /// tamanhos são medidos por `sizeOfDirectoryAsync`, atrás do `duGate` global.
+    /// tamanhos são medidos em lote, atrás do `duGate` global.
     private func findTargets(progress: (@Sendable (String) -> Void)?) async -> [Candidate] {
-        let found = await runBlocking { self.discoverTargetDirectories() }
-
-        var candidates: [Candidate] = []
-        for (path, displayName) in found {
-            progress?(String(localized: "Measuring \(displayName)…"))
-            let size = await fileHelper.sizeOfDirectoryAsync(atPath: path)
-            guard size >= minimumSize else { continue }
-            candidates.append(Candidate(path: path, size: size, displayName: displayName))
-        }
-
-        return candidates.sorted { $0.size > $1.size }
+        let found = await runBlockingCancellable { flag in self.discoverTargetDirectories(cancellation: flag) }
+        progress?(String(localized: "Measuring \(found.count) paths…"))
+        let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: found.map(\.path))
+        return found.compactMap { plan in
+            let size = sizes[plan.path] ?? 0
+            return size > minimumSize ? Candidate(plan: plan, size: size) : nil
+        }.sorted { $0.size > $1.size }
     }
 
-    /// Só descoberta (sem medir tamanho): pares (caminho do `target/`, nome de exibição).
-    private func discoverTargetDirectories() -> [(path: String, displayName: String)] {
-        let root = fileHelper.expandPath(projectRoot)
-        let fileManager = FileManager.default
-
-        guard let enumerator = fileManager.enumerator(
-            at: URL(fileURLWithPath: root),
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return [] }
-
-        var found: [(String, String)] = []
-
-        while let url = enumerator.nextObject() as? URL {
-            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
-
+    /// Descobre manifestos, incluindo membros de workspaces e projetos Tauri.
+    /// Não segue links nem percorre caches/saídas de build ou dependências.
+    static func projectManifests(under root: String, cancellation: CancellationFlag? = nil) -> [String] {
+        let fm = FileManager.default
+        guard let walker = fm.enumerator(at: URL(fileURLWithPath: root),
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsPackageDescendants]) else { return [] }
+        let excluded: Set<String> = ["target", "node_modules", "Pods", "DerivedData", "dist", "build", "vendor"]
+        var manifests: [String] = []
+        let rootManifest = URL(fileURLWithPath: root).appendingPathComponent("Cargo.toml")
+        if isRegularFile(rootManifest) { manifests.append(rootManifest.path) }
+        while let url = walker.nextObject() as? URL {
+            if cancellation?.isCancelled == true { break }
             let name = url.lastPathComponent
-            guard name == "target" else {
-                if prunedDirectories.contains(name) { enumerator.skipDescendants() }
-                continue
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if values?.isSymbolicLink == true {
+                walker.skipDescendants()
+            } else if values?.isDirectory == true {
+                // Pastas ocultas ficam de fora, menos as que guardam worktrees de
+                // agentes (`.claude/worktrees`, `.codex/worktrees`): cada uma é
+                // uma cópia do projeto com o próprio `target/`.
+                let hiddenSkipped = name.hasPrefix(".") && !worktreeContainers.contains(name)
+                if hiddenSkipped || excluded.contains(name) || isCargoTargetDirectory(url.path) { walker.skipDescendants() }
+            } else if name == "Cargo.toml", isRegularFile(url) {
+                manifests.append(url.path)
             }
-
-            // Nada dentro de um target/ interessa, seja ele do cargo ou não.
-            enumerator.skipDescendants()
-
-            // Só é do cargo se houver um manifesto ao lado — senão pode ser um
-            // "target" qualquer de outro ecossistema.
-            let parent = url.deletingLastPathComponent()
-            guard fileManager.fileExists(atPath: parent.appendingPathComponent("Cargo.toml").path) else { continue }
-
-            found.append((url.path, "\(parent.lastPathComponent)/target"))
         }
+        return Array(Set(manifests.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })).sorted()
+    }
 
-        return found + Self.hiddenCargoTargets(inHome: NSHomeDirectory())
+    private static func isRegularFile(_ url: URL) -> Bool {
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        return values?.isRegularFile == true && values?.isSymbolicLink != true
+    }
+
+    /// Sem shell, no diretório do manifesto: assim o Cargo lê .cargo/config.toml
+    /// e rust-toolchain.toml do projeto, sem instalar toolchains ou baixar crates.
+    func runCargo(_ arguments: [String], at directory: String, timeout: TimeInterval = 20,
+                  cancellation: CancellationFlag? = nil) -> (output: String, error: String, exitCode: Int32) {
+        shell.run("/usr/bin/env", ["cargo"] + arguments, timeout: timeout,
+                  cancellation: cancellation, workingDirectory: URL(fileURLWithPath: directory),
+                  environment: ["RUSTUP_AUTO_INSTALL": "0"])
+    }
+
+    func discoverTargetDirectories(cancellation: CancellationFlag? = nil) -> [TargetPlan] {
+        guard cancellation?.isCancelled != true else { return [] }
+        let root = fileHelper.expandPath(projectRoot)
+        var found: [TargetPlan] = []
+        for manifest in Self.projectManifests(under: root, cancellation: cancellation) {
+            if cancellation?.isCancelled == true { break }
+            let directory = (manifest as NSString).deletingLastPathComponent
+            let result = runCargo(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path", manifest], at: directory, cancellation: cancellation)
+            if result.exitCode == 0,
+               let metadata = try? JSONDecoder().decode(CargoMetadata.self, from: Data(result.output.utf8)) {
+                let paths = Set([metadata.target_directory, metadata.build_directory].compactMap { $0 })
+                for path in paths {
+                    let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                    let workspace = URL(fileURLWithPath: metadata.workspace_root).resolvingSymlinksInPath().path
+                    // Exige uma marca do Cargo ou a impressão de builds antigos.
+                    // Fontes e ancestrais do workspace nunca são saídas geradas.
+                    guard !ScanResult.containsPath(workspace, in: canonical),
+                          !Self.containsSources(canonical, metadata: metadata),
+                          Self.hasCargoCacheTag(canonical) || Self.isLegacyCargoCache(canonical) else { continue }
+                    found.append(TargetPlan(path: canonical, displayName: Self.displayPath(canonical, under: root),
+                                            manifestPath: manifest, workingDirectory: directory, usesCargoClean: Self.hasCargoCacheTag(canonical)))
+                }
+            } else {
+                // Cargo ausente/toolchain indisponível: ainda reconhece o target
+                // convencional por suas duas marcas, sem adivinhar configs TOML.
+                let path = (directory as NSString).appendingPathComponent("target")
+                if Self.isCargoTargetDirectory(path) {
+                    found.append(TargetPlan(path: path, displayName: Self.displayPath(path, under: root),
+                                            manifestPath: nil, workingDirectory: nil))
+                }
+                logger.log("Não foi possível consultar Cargo metadata em \(directory): \(result.error)", level: .debug)
+            }
+        }
+        guard cancellation?.isCancelled != true else { return [] }
+        found += Self.hiddenCargoTargets(inHome: home).map {
+            TargetPlan(path: $0.path, displayName: $0.displayName, manifestPath: nil, workingDirectory: nil)
+        }
+        guard cancellation?.isCancelled != true else { return [] }
+        found += Self.fingerprintedTargets(under: agentTempRoot, maxDepth: 6).map {
+            TargetPlan(path: $0, displayName: Self.displayPath($0, under: (agentTempRoot as NSString).deletingLastPathComponent),
+                       manifestPath: nil, workingDirectory: nil)
+        }
+        // Worktrees e scratchpads de agentes costumam estar em uso por uma
+        // sessão aberta: entre um build e outro o lock do cargo está livre,
+        // então só entra o que ficou parado por `agentIdleInterval`.
+        let canonicalRoot = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
+        found.removeAll { plan in
+            let inAgentArea = ScanResult.containsPath(plan.path, in: agentTempRoot)
+                || Self.isInsideWorktreeContainer(plan.path, under: canonicalRoot)
+                || Self.isInsideWorktreeContainer(plan.path, under: home)
+            return inAgentArea && Self.wasUsedRecently(plan.path, within: agentIdleInterval)
+        }
+        // Um workspace compartilha o target entre todos os membros.
+        var unique: [String: TargetPlan] = [:]
+        for plan in found {
+            let canonical = URL(fileURLWithPath: plan.path).resolvingSymlinksInPath().path
+            if unique[canonical] == nil || unique[canonical]?.manifestPath == nil {
+                unique[canonical] = plan
+            }
+        }
+        return unique.values.sorted { $0.path < $1.path }
+    }
+
+    private static func containsSources(_ path: String, metadata: CargoMetadata) -> Bool {
+        let sources = metadata.packages.flatMap { [$0.manifest_path] + $0.targets.map(\.src_path) }
+        return sources.contains {
+            ScanResult.containsPath(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path, in: path)
+        }
+    }
+
+    private static func displayPath(_ path: String, under root: String) -> String {
+        let canonicalRoot = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
+        return ScanResult.containsPath(path, in: canonicalRoot) ? String(path.dropFirst(canonicalRoot.count + 1)) : path
     }
 
     /// `target/` do cargo em pastas ocultas da home: `~/.algo` ou `~/.algo/qualquer`.
     /// Sem `Cargo.toml` ao lado nem nome fixo, a identificação vem do que o cargo
     /// grava: `CACHEDIR.TAG` dele + `.rustc_info.json`. Só a tag não basta, porque
     /// `~/.cargo/registry` também a tem e é outro cache (categoria Cargo/Rust).
-    static func hiddenCargoTargets(inHome home: String) -> [(path: String, displayName: String)] {
-        let fileManager = FileManager.default
-
-        func subdirectories(of path: String) -> [String] {
-            ((try? fileManager.contentsOfDirectory(atPath: path)) ?? []).compactMap { name in
-                let child = (path as NSString).appendingPathComponent(name)
-                // Sem seguir symlinks: o alvo pode estar em qualquer lugar do disco.
-                let type = try? fileManager.attributesOfItem(atPath: child)[.type] as? FileAttributeType
-                return type == .typeDirectory ? child : nil
-            }
-        }
-
-        // `.Trash` guarda o que o próprio app já mandou para a Lixeira.
+    ///
+    /// Desce até `hiddenDepth` níveis: as worktrees de agentes ficam mais fundo
+    /// (`~/.codex/worktrees/<nome>/target`, `…/<nome>/crates/x/target`).
+    static func hiddenCargoTargets(inHome home: String, hiddenDepth: Int = 5) -> [(path: String, displayName: String)] {
+        // `.Trash` guarda o que o próprio app já mandou para a Lixeira; os demais
+        // são caches enormes de ferramentas que nunca guardam um `target/`.
+        let skipped: Set<String> = [".Trash", ".cargo", ".rustup", ".npm", ".nvm", ".gradle", ".m2", ".pub-cache", ".git"]
         let hiddenFolders = subdirectories(of: home).filter {
             let name = ($0 as NSString).lastPathComponent
-            return name.hasPrefix(".") && name != ".Trash"
+            return name.hasPrefix(".") && !skipped.contains(name)
         }
+        return hiddenFolders.flatMap { folder in
+            fingerprintedTargets(under: folder, maxDepth: hiddenDepth).map {
+                ($0, String($0.dropFirst(home.count + (home.hasSuffix("/") ? 0 : 1))))
+            }
+        }
+    }
 
-        var found: [(path: String, displayName: String)] = []
-        for folder in hiddenFolders {
-            let folderName = (folder as NSString).lastPathComponent
-            if isCargoTargetDirectory(folder) {
-                found.append((folder, folderName))
-                continue
-            }
-            for child in subdirectories(of: folder) where isCargoTargetDirectory(child) {
-                found.append((child, "\(folderName)/\((child as NSString).lastPathComponent)"))
+    /// Diretórios do cargo (`.rustc_info.json` + `CACHEDIR.TAG` ou impressão
+    /// legada) em `folder` ou abaixo dele, até `maxDepth` níveis. Não segue
+    /// links, não entra em dependências e para de descer ao achar um target.
+    static func fingerprintedTargets(under folder: String, maxDepth: Int) -> [String] {
+        let excluded: Set<String> = ["node_modules", ".git", ".build", "Pods", "DerivedData"]
+        if isCargoTargetDirectory(folder) { return [folder] }
+        guard maxDepth > 0 else { return [] }
+        return subdirectories(of: folder)
+            .filter { !excluded.contains(($0 as NSString).lastPathComponent) }
+            .flatMap { fingerprintedTargets(under: $0, maxDepth: maxDepth - 1) }
+    }
+
+    private static func subdirectories(of path: String) -> [String] {
+        let fileManager = FileManager.default
+        return ((try? fileManager.contentsOfDirectory(atPath: path)) ?? []).compactMap { name in
+            let child = (path as NSString).appendingPathComponent(name)
+            // Sem seguir symlinks: o alvo pode estar em qualquer lugar do disco.
+            let type = try? fileManager.attributesOfItem(atPath: child)[.type] as? FileAttributeType
+            return type == .typeDirectory ? child : nil
+        }.sorted()
+    }
+
+    /// `path` está numa worktree de agente dentro de um projeto (`root/…/.claude/…`)?
+    static func isInsideWorktreeContainer(_ path: String, under root: String) -> Bool {
+        guard ScanResult.containsPath(path, in: root) else { return false }
+        return path.dropFirst(root.count).split(separator: "/").contains { worktreeContainers.contains(String($0)) }
+    }
+
+    /// Houve build no target há menos de `interval`? Olha só as pastas que o
+    /// cargo reescreve a cada compilação (o próprio target, cada perfil e seus
+    /// `deps`/`.fingerprint`/`incremental`), sem percorrer milhões de arquivos.
+    static func wasUsedRecently(_ path: String, within interval: TimeInterval) -> Bool {
+        let cutoff = Date().addingTimeInterval(-interval)
+        let fileManager = FileManager.default
+        func modified(_ candidate: String) -> Bool {
+            guard let date = (try? fileManager.attributesOfItem(atPath: candidate))?[.modificationDate] as? Date else { return false }
+            return date >= cutoff
+        }
+        if modified(path) { return true }
+        for profile in subdirectories(of: path) {
+            if modified(profile) { return true }
+            for inner in ["deps", ".fingerprint", "incremental", "build"] where modified((profile as NSString).appendingPathComponent(inner)) {
+                return true
             }
         }
-        return found
+        return false
     }
 
     private static func isCargoTargetDirectory(_ path: String) -> Bool {
         let fileManager = FileManager.default
         let directory = path as NSString
-        guard fileManager.fileExists(atPath: directory.appendingPathComponent(".rustc_info.json")),
-              let tag = try? String(contentsOfFile: directory.appendingPathComponent("CACHEDIR.TAG"), encoding: .utf8)
-        else { return false }
-        return tag.contains("created by cargo")
+        return fileManager.fileExists(atPath: directory.appendingPathComponent(".rustc_info.json")) && (hasCargoCacheTag(path) || isLegacyCargoCache(path))
+    }
+
+    private static func hasCargoCacheTag(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path)
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values?.isDirectory == true, values?.isSymbolicLink != true,
+              let tag = try? String(contentsOf: url.appendingPathComponent("CACHEDIR.TAG"), encoding: .utf8) else { return false }
+        return tag.hasPrefix("Signature: 8a477f597d28d172789f06886806bc55") && tag.contains("created by cargo")
+    }
+
+    /// Builds feitos por Cargo antigo ou dentro de contêineres podem não ter
+    /// CACHEDIR.TAG. Não inventa a tag para contornar a proteção do Cargo novo:
+    /// identifica a impressão do rustc e mantém a limpeza reversível por conteúdo.
+    private static func isLegacyCargoCache(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path)
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values?.isDirectory == true, values?.isSymbolicLink != true,
+              let data = try? Data(contentsOf: url.appendingPathComponent(".rustc_info.json")),
+              let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return info["rustc_fingerprint"] is NSNumber
     }
 
     /// O cargo protege o diretório de build com `flock(2)` em
@@ -155,7 +329,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         let fileManager = FileManager.default
         let profiles = (try? fileManager.contentsOfDirectory(atPath: targetPath)) ?? []
 
-        let lockPaths = profiles.flatMap { profile in
+        let lockPaths = ([""] + profiles).flatMap { profile in
             [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"].map { lock in
                 ((targetPath as NSString).appendingPathComponent(profile) as NSString).appendingPathComponent(lock)
             }
@@ -165,12 +339,11 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             guard fileManager.fileExists(atPath: lockPath) else { continue }
 
             let descriptor = open(lockPath, O_RDONLY)
-            guard descriptor >= 0 else { continue }
+            guard descriptor >= 0 else { return true }
             defer { close(descriptor) }
 
             if flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
-                if errno == EWOULDBLOCK { return true }
-                continue
+                return true
             }
             // Conseguimos o lock: ninguém está construindo. Devolve na hora.
             flock(descriptor, LOCK_UN)
@@ -186,11 +359,16 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         progress?(String(localized: "Scanning Rust projects…"))
 
         let candidates = await findTargets(progress: progress)
-        let totalSize = candidates.reduce(Int64(0)) { $0 + $1.size }
+        let available = candidates.filter { !isBuildInProgress(targetPath: $0.path) }
+        let pathSizes = Dictionary(available.map { ($0.path, $0.size) }, uniquingKeysWith: max)
+        let totalSize = pathSizes.values.reduce(Int64(0), +)
 
         let mounts = candidates.isEmpty ? [:] : await dockerMountPoints()
         let items = candidates.map { candidate -> String in
-            var note = ""
+            var note = candidate.plan.usesCargoClean ? " — cargo clean" : ""
+            if candidate.plan.manifestPath != nil, !candidate.plan.usesCargoClean {
+                note = String(localized: " — legacy cache (Trash)")
+            }
             if isBuildInProgress(targetPath: candidate.path) {
                 note = " — build running, will be skipped"
             } else if let container = mounts[candidate.path] {
@@ -208,7 +386,8 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             category: category,
             estimatedSize: totalSize,
             itemCount: candidates.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 
@@ -237,13 +416,29 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                 )
             }
 
-            // Esvazia o `target/` em vez de removê-lo. O cargo usa a pasta vazia
-            // sem problema, e ela pode ser ponto de montagem de um volume Docker
-            // (`./backend:/app` + volume em `/app/target`): enquanto o contêiner
-            // roda, o virtiofs mantém a pasta aberta e removê-la dá EACCES, o que
-            // marcava a limpeza como falha mesmo com todo o conteúdo apagado.
+            // Projetos validados usam Cargo. Em pontos de montagem Docker e
+            // caches sem manifesto, preserva a pasta e esvazia só seu conteúdo.
             let path = candidate.path
-            let failures = await runBlocking { self.emptyDirectory(atPath: path) }
+            let failures: [String]
+            if candidate.plan.usesCargoClean, let manifest = candidate.plan.manifestPath, let directory = candidate.plan.workingDirectory, mounts[path] == nil {
+                let result = await runBlockingCancellable { flag in
+                    self.cleanWithCargo(targetPath: path, manifestPath: manifest, workingDirectory: directory, cancellation: flag)
+                }
+                failures = result.exitCode == 0 ? [] : [result.error]
+            } else {
+                // Os legados com manifesto continuam sendo validados pelo Cargo,
+                // mas não precisam da tag que só versões novas passaram a gravar.
+                if let manifest = candidate.plan.manifestPath, let directory = candidate.plan.workingDirectory {
+                    let valid = await runBlockingCancellable { flag in
+                        self.validatedCargoOutput(path, manifestPath: manifest, workingDirectory: directory, cancellation: flag)
+                    }
+                    if !valid {
+                        errors.append(String(localized: "Could not validate Cargo output for \(candidate.displayName)"))
+                        continue
+                    }
+                }
+                failures = await runBlocking { self.emptyDirectory(atPath: path) }
+            }
             let remaining = await fileHelper.sizeOfDirectoryAsync(atPath: candidate.path)
             let freed = max(0, candidate.size - remaining)
             bytesRemoved += freed
@@ -269,6 +464,35 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             executionTime: Date().timeIntervalSince(startTime),
             success: errors.isEmpty
         )
+    }
+
+    /// Fixa os dois diretórios de saída no alvo medido. Uma configuração de
+    /// build-dir separada ou alterada após o scan não amplia a exclusão.
+    func cleanWithCargo(targetPath: String, manifestPath: String, workingDirectory: String,
+                        cancellation: CancellationFlag? = nil) -> (output: String, error: String, exitCode: Int32) {
+        guard Self.hasCargoCacheTag(targetPath), !isBuildInProgress(targetPath: targetPath) else {
+            return ("", "Cargo cache is unavailable or a build is running", -1)
+        }
+        let canonical = URL(fileURLWithPath: targetPath).resolvingSymlinksInPath().path
+        guard validatedCargoOutput(canonical, manifestPath: manifestPath, workingDirectory: workingDirectory, cancellation: cancellation) else {
+            return ("", "Could not validate Cargo output without source files", -1)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        let quoted = String(decoding: (try? encoder.encode(canonical)) ?? Data(), as: UTF8.self)
+        return runCargo(["clean", "--offline", "--manifest-path", manifestPath, "--target-dir", canonical,
+                         "--config", "build.build-dir=" + quoted], at: workingDirectory, timeout: 300, cancellation: cancellation)
+    }
+
+    private func validatedCargoOutput(_ path: String, manifestPath: String, workingDirectory: String,
+                                      cancellation: CancellationFlag? = nil) -> Bool {
+        let result = runCargo(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path", manifestPath],
+                              at: workingDirectory, cancellation: cancellation)
+        guard result.exitCode == 0,
+              let metadata = try? JSONDecoder().decode(CargoMetadata.self, from: Data(result.output.utf8)) else { return false }
+        let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        let workspace = URL(fileURLWithPath: metadata.workspace_root).resolvingSymlinksInPath().path
+        return !ScanResult.containsPath(workspace, in: canonical) && !Self.containsSources(canonical, metadata: metadata)
     }
 
     // MARK: - Remoção

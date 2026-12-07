@@ -35,7 +35,9 @@ class ShellExecutor: @unchecked Sendable {
         _ launchPath: String,
         _ arguments: [String],
         timeout: TimeInterval = 60,
-        cancellation: CancellationFlag? = nil
+        cancellation: CancellationFlag? = nil,
+        workingDirectory: URL? = nil,
+        environment: [String: String] = [:]
     ) -> (output: String, error: String, exitCode: Int32) {
         if cancellation?.isCancelled == true {
             return ("", Self.cancelledMessage, -1)
@@ -49,6 +51,7 @@ class ShellExecutor: @unchecked Sendable {
         task.arguments = arguments
         task.launchPath = launchPath
         task.standardInput = nil
+        task.currentDirectoryURL = workingDirectory
 
         // Configura ambiente com PATH completo para encontrar tools (brew, docker, etc)
         var env = ProcessInfo.processInfo.environment
@@ -65,6 +68,7 @@ class ShellExecutor: @unchecked Sendable {
         ]
         let newPath = additionalPaths.joined(separator: ":") + ":" + existingPath
         env["PATH"] = newPath
+        env.merge(environment, uniquingKeysWith: { _, override in override })
         task.environment = env
 
         // Sinaliza quando o processo termina (sem busy-wait com Thread.sleep).

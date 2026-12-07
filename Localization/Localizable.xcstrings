@@ -2,6 +2,16 @@
   "sourceLanguage" : "en",
   "strings" : {
     "" : {},
+    " — legacy cache (Trash)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " — cache antigo (Lixeira)"
+          }
+        }
+      }
+    },
     "%@\n%@ — you can restore it from the Trash." : {
       "localizations" : {
         "en" : {
@@ -206,6 +216,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mapa 3D: relevo de almofadas iluminado pela GPU (Metal) — as pastas aparecem como vincos. Desligado: o mapa 2D plano."
+          }
+        }
+      }
+    },
+    "AI Agents & Test Runs" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agentes de IA e Testes"
           }
         }
       }
@@ -680,12 +700,32 @@
         }
       }
     },
+    "Clean Node, Next.js, .NET, and Swift project build artifacts" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpa node_modules e artefatos de build de projetos Next.js, .NET e Swift"
+          }
+        }
+      }
+    },
     "Clean Postman, Insomnia, Bruno caches and logs" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpa caches e logs do Postman, Insomnia e Bruno"
+          }
+        }
+      }
+    },
+    "Clean Rust workspace build artifacts with cargo clean" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpa artefatos de build dos workspaces Rust com cargo clean"
           }
         }
       }
@@ -726,16 +766,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpa os caches do WhatsApp, Teams e Discord"
-          }
-        }
-      }
-    },
-    "Clean node_modules and build artifacts from projects" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpa node_modules e artefatos de build dos projetos"
           }
         }
       }
@@ -872,6 +902,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpa %@"
+          }
+        }
+      }
+    },
+    "Cleans eligible MAC-LIMPO targets after confirmation." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpa os alvos elegíveis do MAC-LIMPO após confirmação."
           }
         }
       }
@@ -1072,6 +1112,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível ler %@."
+          }
+        }
+      }
+    },
+    "Could not validate Cargo output for %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível validar a saída do Cargo para %@"
           }
         }
       }
@@ -2201,6 +2251,7 @@
       }
     },
     "Measuring %@…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
@@ -2336,16 +2387,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mover para o Lixo…"
-          }
-        }
-      }
-    },
-    "Moves eligible MAC-LIMPO items to the Trash after confirmation." : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Move para o Lixo os itens elegíveis do MAC-LIMPO, depois de confirmar."
           }
         }
       }
@@ -2712,16 +2753,6 @@
         }
       }
     },
-    "Remove Cargo target/ build directories from Rust projects" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove as pastas de build target/ do Cargo em projetos Rust"
-          }
-        }
-      }
-    },
     "Remove Notion asset cache and GPU caches" : {
       "localizations" : {
         "pt-BR" : {
@@ -2788,6 +2819,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove caches locais de modelos de IA (modelos do Ollama/LM Studio exigem o modo agressivo)"
+          }
+        }
+      }
+    },
+    "Remove old Maestro test runs, Claude Code tool results and superseded Codex and Xcode agent versions" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove execuções antigas de testes do Maestro, resultados de ferramentas do Claude Code e versões substituídas dos agentes do Codex e do Xcode"
           }
         }
       }
@@ -2878,6 +2919,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Targets do Rust"
+          }
+        }
+      }
+    },
+    "Rust projects use cargo clean: build artifacts are permanently deleted and rebuilt on the next build." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projetos Rust usam cargo clean: os artefatos de build são excluídos definitivamente e recriados na próxima compilação."
           }
         }
       }
@@ -3428,12 +3479,12 @@
         }
       }
     },
-    "This will move eligible cleaning targets to the Trash. Continue?" : {
+    "This will clean eligible targets. Rust projects use cargo clean, which permanently deletes build artifacts. Continue?" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Isto vai mover para o Lixo os alvos de limpeza elegíveis. Continuar?"
+            "value" : "Isto vai limpar os alvos elegíveis. Projetos Rust usam cargo clean, que exclui os artefatos de build definitivamente. Continuar?"
           }
         }
       }

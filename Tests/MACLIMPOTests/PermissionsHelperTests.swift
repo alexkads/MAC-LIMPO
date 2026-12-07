@@ -29,4 +29,20 @@ final class PermissionsHelperTests: XCTestCase {
         XCTAssertFalse(PermissionsHelper.requiresFullDiskAccess(path: "/Library/Containers"))
         XCTAssertFalse(PermissionsHelper.requiresFullDiskAccess(path: "/tmp/Library/Containers/x"))
     }
+
+    func testProbeIsIgnoredOnNormalLaunch() {
+        XCTAssertNil(PermissionsHelper.fullDiskAccessProbeAnswer(arguments: ["MAC-LIMPO", "--welcome"]) { true })
+    }
+
+    func testProbeWritesTheAnswerForTheInstaller() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        defer { try? FileManager.default.removeItem(atPath: file) }
+        let args = ["MAC-LIMPO", PermissionsHelper.probeArgument, file]
+
+        XCTAssertEqual(PermissionsHelper.fullDiskAccessProbeAnswer(arguments: args) { false }, false)
+        XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), "missing")
+
+        XCTAssertEqual(PermissionsHelper.fullDiskAccessProbeAnswer(arguments: args) { true }, true)
+        XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), "granted")
+    }
 }

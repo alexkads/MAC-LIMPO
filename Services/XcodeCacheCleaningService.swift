@@ -49,6 +49,7 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
 
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         logger.log("Iniciando escaneamento do ambiente de desenvolvimento Xcode", level: .info)
@@ -63,6 +64,7 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
                 let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
                 if size > 0 {
                     totalSize += size
+                    pathSizes[expandedPath] = size
                     items.append("\(readablePath): \(fileHelper.formatBytes(size))")
                     logger.log("Encontrado: \(readablePath) - \(fileHelper.formatBytes(size))", level: .debug)
                 }
@@ -73,6 +75,7 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
         let simulatorInfo = await scanOldSimulators()
         if simulatorInfo.size > 0 {
             totalSize += simulatorInfo.size
+            pathSizes.merge(simulatorInfo.pathSizes, uniquingKeysWith: max)
             items.append(simulatorInfo.description)
         }
 
@@ -85,7 +88,8 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 
@@ -120,13 +124,14 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
     }
 
     /// Verificar simuladores antigos que não são mais necessários
-    private func scanOldSimulators() async -> (size: Int64, description: String) {
+    private func scanOldSimulators() async -> (size: Int64, description: String, pathSizes: [String: Int64]) {
         let simPath = fileHelper.expandPath("~/Library/Developer/CoreSimulator/Devices")
         guard fileHelper.fileExists(atPath: simPath) else {
-            return (0, "")
+            return (0, "", [:])
         }
 
         var oldSimsSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var oldSimsCount = 0
         let contents = fileHelper.contentsOfDirectory(atPath: simPath)
 
@@ -143,7 +148,9 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
 
                     // Considerar simuladores não usados há mais de 90 dias como "antigos"
                     if daysSinceModified > 90 {
-                        oldSimsSize += fileHelper.sizeOfDirectory(atPath: devicePath)
+                        let size = fileHelper.sizeOfDirectory(atPath: devicePath)
+                        oldSimsSize += size
+                        pathSizes[devicePath] = size
                         oldSimsCount += 1
                     }
                 }
@@ -153,11 +160,12 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
         if oldSimsCount > 0 {
             return (
                 oldSimsSize,
-                "Simuladores antigos (\(oldSimsCount) dispositivos): \(fileHelper.formatBytes(oldSimsSize))"
+                "Simuladores antigos (\(oldSimsCount) dispositivos): \(fileHelper.formatBytes(oldSimsSize))",
+                pathSizes
             )
         }
 
-        return (0, "")
+        return (0, "", [:])
     }
 
     func clean() async -> CleaningResult {
@@ -259,7 +267,8 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
                             filesRemoved += 1
                             logger.log("Simulador antigo removido: \(device)", level: .debug)
                         } catch {
-                            let errorMsg = String(localized: "Failed to remove simulator \(device): \(error.localizedDescription)")
+                            let errorMsg =
+                                String(localized: "Failed to remove simulator \(device): \(error.localizedDescription)")
                             errors.append(errorMsg)
                             logger.log(errorMsg, level: .error)
                         }

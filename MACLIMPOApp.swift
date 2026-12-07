@@ -7,6 +7,15 @@ import UserNotifications
 struct MACLIMPOApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
+    init() {
+        // O postinstall do .pkg pergunta ao próprio app se ele já tem Acesso
+        // Total ao Disco (só o app sabe: o instalador não consegue ler o TCC.db).
+        // Responde e sai antes de qualquer UI ou checagem de instância única.
+        if let answer = PermissionsHelper.fullDiskAccessProbeAnswer(arguments: CommandLine.arguments) {
+            exit(answer ? 0 : 1)
+        }
+    }
+
     var body: some Scene {
         Settings {
             EmptyView()

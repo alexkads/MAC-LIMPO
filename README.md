@@ -62,7 +62,7 @@ More in the [installation guide](https://alexkads.github.io/MAC-LIMPO/install/).
 
 <img src="docs/assets/images/menu-bar-light.png" alt="MAC-LIMPO menu bar popover with storage gauge and cleaning categories" width="300" align="right">
 
-**46 cleaning categories**, grouped and measured before anything is removed:
+**47 cleaning categories**, grouped and measured before anything is removed:
 
 - **Development** — Xcode DerivedData and archives, iOS simulators, Docker images/build cache, `node_modules`, Rust `target/`, Cargo, Go, pnpm, Bun, npm/pip, NuGet, Dart/Flutter pub, Android SDK, .NET SDKs, old Node versions (nvm), IDE caches (VS Code, Cursor, JetBrains, Zed), Playwright, Cypress, Expo, local AI models.
 - **System** — logs, temporary files, `/var/folders`, app caches, Trash, System Data.

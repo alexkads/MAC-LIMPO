@@ -19,19 +19,26 @@ struct CleanTarget {
     /// Se `true`, só é considerado quando o modo agressivo está ligado
     /// (cache grande mas regenerável, custoso de reconstruir).
     let aggressive: Bool
+    /// Com `.removeContents`: preserva os N filhos modificados mais recentemente
+    /// (versões instaladas de uma ferramenta: só as antigas saem). Também nunca
+    /// remove o filho para onde aponta um link da pasta ou da pasta-mãe
+    /// (`current -> releases/0.169.0`).
+    let keepNewest: Int?
 
     init(
         _ path: String,
         label: String? = nil,
         strategy: Strategy = .removeItem,
         olderThanDays: Int? = nil,
-        aggressive: Bool = false
+        aggressive: Bool = false,
+        keepNewest: Int? = nil
     ) {
         self.path = path
         self.label = label
         self.strategy = strategy
         self.olderThanDays = olderThanDays
         self.aggressive = aggressive
+        self.keepNewest = keepNewest
     }
 }
 
@@ -73,33 +80,37 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
         progress?(String(localized: "Scanning \(category.displayName)…"))
 
-        // Mede todos os alvos em paralelo (um por core disponível). Preserva a
-        // ordem original via índice para um relatório estável.
         let targets = activeTargets
-        let measured: [(index: Int, name: String, size: Int64)] = await withTaskGroup(
-            of: (Int, String, Int64).self
-        ) { group in
+        let measured = await withTaskGroup(of: (Int, [String: Int64]).self) { group in
             for (index, target) in targets.enumerated() {
                 group.addTask {
-                    await (index, self.displayName(for: target), self.measuredSizeAsync(of: target))
+                    let paths = self.expandedRoots(of: target).flatMap { self.removablePaths(for: target, expanded: $0) }
+                    return await (index, self.fileHelper.sizesOfDirectoriesAsync(atPaths: paths))
                 }
             }
-            var results: [(Int, String, Int64)] = []
+            var results: [(Int, [String: Int64])] = []
             for await result in group {
                 results.append(result)
             }
             return results.sorted { $0.0 < $1.0 }
         }
-
-        var totalSize: Int64 = 0
+        var sizes: [String: Int64] = [:]
         var items: [String] = []
-        for entry in measured where entry.size > 0 {
-            totalSize += entry.size
-            items.append("\(entry.name): \(fileHelper.formatBytes(entry.size))")
+        for (index, paths) in measured {
+            sizes.merge(paths, uniquingKeysWith: max)
+            let size = ScanResult.uniquePathSize(paths)
+            if size > 0 {
+                items.append("\(displayName(for: targets[index])): \(fileHelper.formatBytes(size))")
+            }
         }
-
-        logger.log("Scan \(category.rawValue) concluído: \(fileHelper.formatBytes(totalSize))", level: .info)
-        return ScanResult(category: category, estimatedSize: totalSize, itemCount: items.count, items: items)
+        let totalSize = sizes.values.reduce(0, +)
+        return ScanResult(
+            category: category,
+            estimatedSize: totalSize,
+            itemCount: items.count,
+            items: items,
+            pathSizes: sizes
+        )
     }
 
     // MARK: - Clean
@@ -113,10 +124,7 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
         logger.log("Iniciando limpeza de \(category.rawValue)", level: .info)
 
         for target in activeTargets {
-            let expanded = fileHelper.expandPath(target.path)
-            guard fileHelper.fileExists(atPath: expanded) else { continue }
-
-            for itemPath in removablePaths(for: target, expanded: expanded) {
+            for itemPath in expandedRoots(of: target).flatMap({ removablePaths(for: target, expanded: $0) }) {
                 let size = fileHelper.sizeOfDirectory(atPath: itemPath)
 
                 // Preferimos a Lixeira (reversível); só apagamos de vez se a Lixeira falhar.
@@ -156,34 +164,77 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
     /// Lista concreta de paths que serão removidos para um alvo, já aplicando
     /// estratégia (item vs conteúdo) e filtro de idade.
     func removablePaths(for target: CleanTarget, expanded: String) -> [String] {
+        guard fileHelper.fileExists(atPath: expanded) else { return [] }
         switch target.strategy {
         case .removeItem:
             if let days = target.olderThanDays, !isOlderThan(days, path: expanded) { return [] }
             return [expanded]
         case .removeContents:
-            return fileHelper.contentsOfDirectory(atPath: expanded)
+            var children = fileHelper.contentsOfDirectory(atPath: expanded)
                 .map { (expanded as NSString).appendingPathComponent($0) }
-                .filter { child in
-                    guard let days = target.olderThanDays else { return true }
-                    return isOlderThan(days, path: child)
-                }
+            if let keep = target.keepNewest {
+                let linked = Self.linkTargets(near: expanded)
+                // Ficam as N mais novas e, além delas, a apontada por um link.
+                let newest = Set(children.sorted { modificationDate($0) > modificationDate($1) }.prefix(keep))
+                children = children.filter {
+                    !newest.contains($0) && !linked.contains(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path)
+                }.sorted()
+            }
+            return children.filter { child in
+                guard let days = target.olderThanDays else { return true }
+                return isOlderThan(days, path: child)
+            }
         }
+    }
+
+    /// Os caminhos de `target.path`, com `*` resolvido componente a componente
+    /// (`~/.claude/projects/*/*/tool-results`). Sem curinga, o próprio caminho.
+    func expandedRoots(of target: CleanTarget) -> [String] {
+        let expanded = fileHelper.expandPath(target.path)
+        guard expanded.contains("*") else { return [expanded] }
+        var paths = ["/"]
+        for component in expanded.split(separator: "/").map(String.init) {
+            if component.contains("*") {
+                paths = paths.flatMap { parent in
+                    fileHelper.contentsOfDirectory(atPath: parent)
+                        .filter { fnmatch(component, $0, 0) == 0 }
+                        .map { (parent as NSString).appendingPathComponent($0) }
+                }
+            } else {
+                paths = paths.map { ($0 as NSString).appendingPathComponent(component) }
+            }
+        }
+        return paths.filter { fileHelper.fileExists(atPath: $0) }.sorted()
+    }
+
+    /// Destinos (resolvidos) dos links simbólicos em `folder` e na pasta-mãe.
+    static func linkTargets(near folder: String) -> Set<String> {
+        let fileManager = FileManager.default
+        let parent = (folder as NSString).deletingLastPathComponent
+        return Set([folder, parent].flatMap { directory -> [String] in
+            ((try? fileManager.contentsOfDirectory(atPath: directory)) ?? []).compactMap { name in
+                let path = (directory as NSString).appendingPathComponent(name)
+                guard (try? fileManager.attributesOfItem(atPath: path))?[.type] as? FileAttributeType == .typeSymbolicLink
+                else { return nil }
+                return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            }
+        })
+    }
+
+    private func modificationDate(_ path: String) -> Date {
+        ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date) ?? .distantPast
     }
 
     /// Tamanho estimado de um alvo (soma dos paths removíveis).
     func measuredSize(of target: CleanTarget) -> Int64 {
-        let expanded = fileHelper.expandPath(target.path)
-        guard fileHelper.fileExists(atPath: expanded) else { return 0 }
-        return removablePaths(for: target, expanded: expanded)
+        expandedRoots(of: target).flatMap { removablePaths(for: target, expanded: $0) }
             .reduce(0) { $0 + fileHelper.sizeOfDirectory(atPath: $1) }
     }
 
     /// Igual a `measuredSize`, mas mede os paths em paralelo (fora do pool
     /// cooperativo). Usado pelo `scan` para aproveitar os núcleos do Mac.
     func measuredSizeAsync(of target: CleanTarget) async -> Int64 {
-        let expanded = fileHelper.expandPath(target.path)
-        guard fileHelper.fileExists(atPath: expanded) else { return 0 }
-        let paths = removablePaths(for: target, expanded: expanded)
+        let paths = expandedRoots(of: target).flatMap { removablePaths(for: target, expanded: $0) }
         return await withTaskGroup(of: Int64.self) { group in
             for path in paths {
                 group.addTask { await self.fileHelper.sizeOfDirectoryAsync(atPath: path) }

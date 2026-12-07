@@ -33,6 +33,7 @@ class AppCacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
 
     func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         for (name, path) in cachePaths {
@@ -41,6 +42,7 @@ class AppCacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
                     let size = fileHelper.sizeOfDirectory(atPath: resolvedPath)
                     if size > 0 {
                         totalSize += size
+                        pathSizes[resolvedPath] = size
                         // Se for wildcard, usa o nome do diretório
                         let displayName = path.contains("*") ? (resolvedPath as NSString).lastPathComponent : name
                         items.append("\(displayName): \(fileHelper.formatBytes(size))")
@@ -53,7 +55,8 @@ class AppCacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 
@@ -77,7 +80,12 @@ class AppCacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
                             filesRemoved += 1
                         } catch {
                             let displayName = path.contains("*") ? (resolvedPath as NSString).lastPathComponent : name
-                            errors.append(String(localized: "Failed to clean \(displayName) cache: \(error.localizedDescription)"))
+                            errors
+                                .append(
+                                    String(
+                                        localized: "Failed to clean \(displayName) cache: \(error.localizedDescription)"
+                                    )
+                                )
                         }
                     }
 

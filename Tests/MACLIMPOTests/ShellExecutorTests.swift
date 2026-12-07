@@ -65,4 +65,19 @@ final class ShellExecutorTests: XCTestCase {
         XCTAssertTrue(shell.checkCommandExists("ls"))
         XCTAssertFalse(shell.checkCommandExists("definitely-not-a-real-command-xyz"))
     }
+    func testWorkingDirectoryAndEnvironmentAreLocalToTheChild() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("shell path '\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = FileManager.default.currentDirectoryPath
+        let result = shell.run("/bin/pwd", [], workingDirectory: directory)
+        XCTAssertEqual(result.exitCode, 0)
+        XCTAssertEqual(URL(fileURLWithPath: result.output.trimmingCharacters(in: .whitespacesAndNewlines)).resolvingSymlinksInPath().path,
+                       directory.resolvingSymlinksInPath().path)
+        let environment = shell.run("/usr/bin/printenv", ["MACLIMPO_SHELL_TEST"], environment: ["MACLIMPO_SHELL_TEST": "child only"])
+        XCTAssertEqual(environment.output.trimmingCharacters(in: .whitespacesAndNewlines), "child only")
+        XCTAssertNil(ProcessInfo.processInfo.environment["MACLIMPO_SHELL_TEST"])
+        XCTAssertEqual(FileManager.default.currentDirectoryPath, original)
+    }
+
 }

@@ -38,4 +38,10 @@ final class CleaningCategoryTests: XCTestCase {
         XCTAssertFalse(message([.systemData]).contains("Time Machine"))
         XCTAssertFalse(message([.docker], aggressive: true).contains("Time Machine"))
     }
+    func testRustCleanupDisclosesPermanentCargoRemoval() {
+        XCTAssertTrue(message([.rustTargets]).contains("cargo clean"))
+        XCTAssertTrue(message([.rustTargets]).contains("permanently deleted"))
+        XCTAssertFalse(message([.browserCache]).contains("cargo clean"))
+    }
+
 }

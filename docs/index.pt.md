@@ -32,7 +32,7 @@ O script compila o MAC-LIMPO **no seu Mac** e instala em `/Applications`. Compil
 
 <div class="grid cards" markdown>
 
--   :material-broom: **46 categorias de limpeza**
+-   :material-broom: **47 categorias de limpeza**
 
     ---
 

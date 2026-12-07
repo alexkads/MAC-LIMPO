@@ -110,6 +110,7 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
 
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         progress?(String(localized: "Scanning \(systemPaths.count) system locations…"))
@@ -147,6 +148,7 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
         let ownerByPath = Dictionary(flat.map { ($0.path, $0.index) }, uniquingKeysWith: { first, _ in first })
         let measuredByPath = await fileHelper.sizesOfDirectoriesAsync(atPaths: Array(ownerByPath.keys))
         var sizesByEntry: [Int: Int64] = [:]
+        pathSizes = measuredByPath
         for (path, size) in measuredByPath {
             guard let index = ownerByPath[path] else { continue }
             sizesByEntry[index, default: 0] += size
@@ -166,6 +168,7 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
             guard size > 0 else { continue }
             if CleaningOptions.shared.aggressiveMode {
                 totalSize += size
+                pathSizes[path] = size
                 items.append("\(name): \(fileHelper.formatBytes(size))")
             } else {
                 items.append("\(name): \(fileHelper.formatBytes(size)) (aggressive mode only)")
@@ -188,7 +191,8 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 

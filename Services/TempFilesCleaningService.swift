@@ -26,6 +26,7 @@ class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked
         Logger.shared.scan(category: "TempFiles", message: "Starting scan")
 
         var totalSize: Int64 = 0
+        var pathSizes: [String: Int64] = [:]
         var items: [String] = []
 
         for path in tempPaths {
@@ -37,6 +38,7 @@ class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked
                 let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
                 if size > 0 {
                     totalSize += size
+                    pathSizes[expandedPath] = size
                     let pathName = (path as NSString).lastPathComponent
                     let formatted = fileHelper.formatBytes(size)
                     items.append("\(pathName): \(formatted)")
@@ -64,7 +66,8 @@ class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
-            items: items
+            items: items,
+            pathSizes: pathSizes
         )
     }
 
@@ -218,7 +221,10 @@ class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked
                 bytesRemoved += size
                 filesRemoved += 1
             } else {
-                errors.append(String(localized: "Could not move \((itemPath as NSString).lastPathComponent) to the Trash."))
+                errors
+                    .append(
+                        String(localized: "Could not move \((itemPath as NSString).lastPathComponent) to the Trash.")
+                    )
             }
         }
         Logger.shared.info("/tmp cleanup: \(stale.count) stale items")

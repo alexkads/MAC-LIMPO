@@ -30,6 +30,60 @@ final class PathBasedCleaningServiceTests: XCTestCase {
         PathBasedCleaningService(category: .homebrew, targets: targets, useTrash: false)
     }
 
+    // MARK: - keepNewest e curingas
+
+    func testKeepNewestRemovesOnlyOlderVersionsAndKeepsLinkedOne() async throws {
+        try makeFile("pkg/releases/1.0/bin", bytes: 1000)
+        try makeFile("pkg/releases/2.0/bin", bytes: 1000)
+        try makeFile("pkg/releases/3.0/bin", bytes: 1000)
+        let releases = root.appendingPathComponent("pkg/releases")
+        for (name, days) in [("1.0", 30), ("2.0", 20), ("3.0", 1)] {
+            try fm.setAttributes([.modificationDate: Date().addingTimeInterval(-Double(days) * 86400)],
+                                 ofItemAtPath: releases.appendingPathComponent(name).path)
+        }
+        // `current` ainda aponta para a 1.0: ela fica, mesmo sendo a mais velha.
+        try fm.createSymbolicLink(at: root.appendingPathComponent("pkg/current"),
+                                  withDestinationURL: releases.appendingPathComponent("1.0"))
+
+        let svc = service([CleanTarget(root.path + "/*/releases", strategy: .removeContents, keepNewest: 1)])
+        let target = svc.targets[0]
+        let removable = svc.expandedRoots(of: target).flatMap { svc.removablePaths(for: target, expanded: $0) }
+
+        XCTAssertEqual(removable.map { ($0 as NSString).lastPathComponent }, ["2.0"])
+        _ = await svc.clean()
+        XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: releases.path)), ["1.0", "3.0"])
+    }
+
+    func testKeepNewestWithLinkToNewestRemovesTheOlderOnes() throws {
+        try makeFile("pkg/releases/1.0/bin", bytes: 10)
+        try makeFile("pkg/releases/2.0/bin", bytes: 10)
+        let releases = root.appendingPathComponent("pkg/releases")
+        try fm.setAttributes([.modificationDate: Date().addingTimeInterval(-86400 * 10)],
+                             ofItemAtPath: releases.appendingPathComponent("1.0").path)
+        try fm.createSymbolicLink(at: root.appendingPathComponent("pkg/current"),
+                                  withDestinationURL: releases.appendingPathComponent("2.0"))
+
+        let svc = service([CleanTarget(releases.path, strategy: .removeContents, keepNewest: 1)])
+
+        XCTAssertEqual(svc.removablePaths(for: svc.targets[0], expanded: releases.path).map { ($0 as NSString).lastPathComponent },
+                       ["1.0"])
+    }
+
+    func testWildcardExpandsEachComponentAndKeepsAgeFilter() throws {
+        try makeFile("projects/a/s1/tool-results/x.txt", bytes: 10)
+        try makeFile("projects/b/s2/tool-results/y.txt", bytes: 10)
+        try makeFile("projects/b/s2.jsonl", bytes: 10)
+        let old = Date().addingTimeInterval(-40 * 86400)
+        try fm.setAttributes([.modificationDate: old], ofItemAtPath: root.appendingPathComponent("projects/a/s1/tool-results").path)
+
+        let svc = service([CleanTarget(root.path + "/projects/*/*/tool-results", olderThanDays: 30)])
+        let target = svc.targets[0]
+
+        XCTAssertEqual(svc.expandedRoots(of: target).count, 2)
+        XCTAssertEqual(svc.expandedRoots(of: target).flatMap { svc.removablePaths(for: target, expanded: $0) },
+                       [root.appendingPathComponent("projects/a/s1/tool-results").path])
+    }
+
     // MARK: - removeItem
 
     func testRemoveItemDeletesWholeDirectory() async throws {
@@ -154,4 +208,24 @@ final class PathBasedCleaningServiceTests: XCTestCase {
         XCTAssertTrue(result.success)
         XCTAssertEqual(result.bytesRemoved, 0)
     }
+    func testOverlappingTargetsReportAUnionOfMeasuredPaths() async throws {
+        _ = try makeFile("cache/nested/data.bin", bytes: 100_000)
+        let cache = root.appendingPathComponent("cache").path
+        let nested = root.appendingPathComponent("cache/nested").path
+        let overlapping = await service([CleanTarget(cache), CleanTarget(nested), CleanTarget(cache)]).scan(progress: nil)
+        let single = await service([CleanTarget(cache)]).scan(progress: nil)
+        XCTAssertEqual(overlapping.estimatedSize, single.estimatedSize)
+        XCTAssertEqual(ScanResult.totalEstimatedSize([single, overlapping]), single.estimatedSize)
+    }
+
+    func testAgeFilteredMeasurementOnlyClaimsEligibleChildren() async throws {
+        let old = try makeFile("cache/old.bin", bytes: 100_000, modifiedDaysAgo: 40)
+        let fresh = try makeFile("cache/new.bin", bytes: 100_000, modifiedDaysAgo: 1)
+        let cache = root.appendingPathComponent("cache").path
+        let scanned = await service([CleanTarget(cache, strategy: .removeContents, olderThanDays: 30)]).scan(progress: nil)
+        XCTAssertNotNil(scanned.pathSizes[old.resolvingSymlinksInPath().path])
+        XCTAssertNil(scanned.pathSizes[fresh.resolvingSymlinksInPath().path])
+        XCTAssertNil(scanned.pathSizes[root.appendingPathComponent("cache").resolvingSymlinksInPath().path])
+    }
+
 }

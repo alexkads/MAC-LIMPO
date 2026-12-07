@@ -32,7 +32,7 @@ The script builds MAC-LIMPO **on your Mac** and installs it into `/Applications`
 
 <div class="grid cards" markdown>
 
--   :material-broom: **46 cleaning categories**
+-   :material-broom: **47 cleaning categories**
 
     ---
 
