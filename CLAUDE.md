@@ -118,7 +118,7 @@ Users only see published work: the site's `install.sh` (updated by `make docs-de
 
 ### Website
 
-MkDocs Material in `docs/` (+ `overrides/` for Open Graph/JSON-LD), English and Portuguese via suffix files (`page.pt.md`) — a first visit from a Portuguese browser is sent to `/pt/` and a pick in the language selector is remembered (script in `overrides/main.html`), published to the `gh-pages` branch with `make docs-deploy` (`mkdocs gh-deploy`; `.github/workflows/pages.yml` is a manual alternative). `docs/cleaning.md` lists the categories — regenerate it when categories change. `mkdocs build --strict` must pass.
+MkDocs Material in `docs/` (+ `overrides/` for Open Graph/JSON-LD), English and Portuguese via suffix files (`page.pt.md`) — a first visit from a Portuguese browser is sent to `/pt/` and a pick in the language selector is remembered (script in `overrides/main.html`), published to the `gh-pages` branch with `make docs-deploy` (`mkdocs gh-deploy`; `.github/workflows/pages.yml` is a manual alternative). `docs/cleaning.md` lists the categories — regenerate it when categories change. `mkdocs build --strict` must pass. The site venv needs Python 3.11+ (mkdocs-material); the `Makefile` picks `python3.14`…`python3.11` before the macOS `python3` (3.9) — override with `DOCS_PYTHON=`.
 
 ### Development hooks (env vars)
 
