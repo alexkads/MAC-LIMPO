@@ -8,6 +8,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Unreleased]
 
 ### ✨ Adicionado
+- **Vigia de travamento**: quando a thread principal fica presa por mais de 2 s (popover congelado), o app grava sozinho a pilha de todas as threads com o `sample` do macOS em `~/Library/Logs/MAC-LIMPO/hang-<data>.txt` (os 10 mais recentes) e registra no log quanto tempo ficou travado. O macOS não guarda relatório de travamento de app de barra de menus, então não havia como achar a causa dos congelamentos que obrigavam a forçar o encerramento.
 - **AI Agents & Test Runs**: nova categoria para sobras de agentes de IA e de testes — execuções do Maestro com mais de 7 dias (`~/.maestro/tests`, ~135 MB de log de simulador cada), builds de simulador do app Claude paradas há 7 dias, `tool-results` das sessões do Claude Code sem uso há 30 dias (a transcrição fica), versões antigas do Codex (`~/.codex/packages/*/releases`, preservando a `current`) e dos agentes do Coding Assistant do Xcode (fica a mais nova de cada).
 - **Rust Targets acha os targets das worktrees e dos scratchpads**: entra nas worktrees de agentes dentro dos projetos (`.claude/worktrees`, `.codex/worktrees`, `.worktrees`), desce até 5 níveis nas pastas ocultas da home (`~/.codex/worktrees/<nome>/target`) e varre os scratchpads do Claude Code em `/tmp/claude-<uid>`. Targets de worktree e scratchpad só entram depois de uma hora sem build.
 - **IDE Cache** cobre as extensões obsoletas do Antigravity IDE (`~/.antigravity-ide/extensions`) e **Dev Packages** limpa `~/.gradle/.tmp`.
