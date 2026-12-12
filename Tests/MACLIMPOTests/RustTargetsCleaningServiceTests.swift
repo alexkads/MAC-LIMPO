@@ -153,6 +153,59 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
 
     // MARK: - isBuildInProgress
 
+    // MARK: - Worktrees e build-dir global
+
+    private func age(_ path: String, days: Double) throws {
+        let old = Date().addingTimeInterval(-days * 24 * 3600)
+        let inside = try FileManager.default.subpathsOfDirectory(atPath: path).map { path + "/" + $0 }
+        for item in inside + [path] { try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: item) }
+    }
+
+    /// Worktree apagada sem `cargo clean`: a pasta do hash fica para sempre.
+    func testOrphanBuildDirectoriesAreFoundOnlyWhenUnknownAndIdle() throws {
+        let home = try makeHome()
+        for path in ["build/aa/00000000000001", "build/aa/00000000000002", "build/bb/00000000000003", "build/xyz/00000000000004"] {
+            try makeFolder(path, in: home, tag: cargoTag, rustcInfo: true)
+        }
+        try makeFolder("build/aa/00000000000005", in: home)
+        let build = home.path + "/build"
+        for path in ["/aa/00000000000001", "/aa/00000000000002", "/xyz/00000000000004", "/aa/00000000000005"] {
+            try age(build + path, days: 20)
+        }
+        let known = URL(fileURLWithPath: build + "/aa/00000000000002").resolvingSymlinksInPath().path
+
+        let found = RustTargetsCleaningService.orphanBuildDirectories(cargoHome: home.path, known: [known], idleFor: 14 * 24 * 3600)
+
+        XCTAssertEqual(found, [build + "/aa/00000000000001"], "in use, recent, not a hash or not a Cargo cache")
+    }
+
+    func testMainCheckoutAndWorktreeAreTheSameWorkspace() throws {
+        let home = try makeHome()
+        for path in ["repo/.git/worktrees/feat", "repo/backend", "feat/backend", "alone/.git", "loose"] { try makeFolder(path, in: home) }
+        try Data("gitdir: \(home.path)/repo/.git/worktrees/feat\n".utf8).write(to: home.appendingPathComponent("feat/.git"))
+        let key = { RustTargetsCleaningService.sharedWorkspace(of: home.path + "/" + $0) }
+
+        XCTAssertNotNil(key("repo/backend"))
+        XCTAssertEqual(key("repo/backend"), key("feat/backend"))
+        XCTAssertNotEqual(key("repo"), key("repo/backend"))
+        XCTAssertNil(key("alone"), "without worktrees there is nothing to copy to")
+        XCTAssertNil(key("loose"))
+    }
+
+    func testOnlyTheNewestRecentCacheOfEachWorkspaceIsKept() throws {
+        let home = try makeHome()
+        let ages: [(name: String, days: Double, key: String?)] = [
+            ("main", 5, "a"), ("feat", 1, "a"), ("stale", 20, "b"), ("single", 0, nil)
+        ]
+        let plans = try ages.map { item -> RustTargetsCleaningService.TargetPlan in
+            try makeFolder(item.name + "/debug/deps", in: home)
+            try age(home.path + "/" + item.name, days: item.days)
+            return .init(path: home.path + "/" + item.name, displayName: item.name, manifestPath: nil, workingDirectory: nil,
+                         sharedWorkspace: item.key)
+        }
+        XCTAssertEqual(RustTargetsCleaningService.worktreeSources(among: plans, usedWithin: 14 * 24 * 3600), [home.path + "/feat"])
+    }
+
     /// `cargo check` recente segura só o `.cargo-build-lock`.
     func testBuildLockCountsAsBuildInProgress() throws {
         let home = try makeHome()

@@ -32,6 +32,10 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// Quanto tempo um target de worktree ou scratchpad precisa ficar sem build.
     private let agentIdleInterval: TimeInterval
 
+    /// Por quanto tempo sem build ainda vale guardar um cache: o que serve de
+    /// fonte para worktrees novas e o de um workspace que não existe mais.
+    private let retentionInterval: TimeInterval
+
     /// Pastas ocultas dentro de um projeto que guardam worktrees de agentes.
     static let worktreeContainers: Set<String> = [".claude", ".codex", ".worktrees"]
 
@@ -40,6 +44,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
 
     init(useTrash: Bool = true, projectRoot: String = "~/Projects", home: String = NSHomeDirectory(), minimumSize: Int64 = 0,
          agentTempRoot: String = "/private/tmp/claude-\(getuid())", agentIdleInterval: TimeInterval = 3600,
+         retentionInterval: TimeInterval = 14 * 24 * 3600,
          cargoEnvironment: [String: String] = [:]) {
         self.cargoEnvironment = cargoEnvironment
         self.useTrash = useTrash
@@ -48,6 +53,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         self.minimumSize = minimumSize
         self.agentTempRoot = URL(fileURLWithPath: agentTempRoot).resolvingSymlinksInPath().path
         self.agentIdleInterval = agentIdleInterval
+        self.retentionInterval = retentionInterval
     }
 
     struct TargetPlan: Sendable {
@@ -64,9 +70,13 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         let manifestPath: String?
         let workingDirectory: String?
         let usesCargoClean: Bool
+        /// O mesmo workspace em todas as worktrees de um repositório. Nil fora do
+        /// Git ou quando o repositório não tem worktrees.
+        let sharedWorkspace: String?
 
         init(path: String, buildPath: String? = nil, displayName: String, manifestPath: String?, workingDirectory: String?,
-             usesCargoClean: Bool = true) {
+             usesCargoClean: Bool = true, sharedWorkspace: String? = nil) {
+            self.sharedWorkspace = sharedWorkspace
             self.path = path
             self.buildPath = buildPath == path ? nil : buildPath
             self.displayName = displayName
@@ -193,7 +203,8 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                     let tagged = valid.allSatisfy { Self.hasCargoCacheTag($0) }
                     found.append(TargetPlan(path: path, buildPath: valid.dropFirst().first,
                                             displayName: Self.displayPath(path, under: root),
-                                            manifestPath: manifest, workingDirectory: directory, usesCargoClean: tagged))
+                                            manifestPath: manifest, workingDirectory: directory, usesCargoClean: tagged,
+                                            sharedWorkspace: Self.sharedWorkspace(of: workspace)))
                 }
             } else {
                 // Cargo ausente/toolchain indisponível: ainda reconhece o target
@@ -215,6 +226,18 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             TargetPlan(path: $0, displayName: Self.displayPath($0, under: (agentTempRoot as NSString).deletingLastPathComponent),
                        manifestPath: nil, workingDirectory: nil)
         }
+        // `{cargo-cache-home}/build/<hash>` de um workspace apagado sem `cargo clean`:
+        // nenhum manifesto aponta mais para ele.
+        let cargoHome = cargoEnvironment["CARGO_HOME"] ?? (home as NSString).appendingPathComponent(".cargo")
+        let known = Set(found.flatMap(\.paths).map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })
+        found += Self.orphanBuildDirectories(cargoHome: cargoHome, known: known, idleFor: retentionInterval).map {
+            TargetPlan(path: $0, displayName: Self.displayPath($0, under: home), manifestPath: nil, workingDirectory: nil)
+        }
+        // Uma worktree nova copia as dependências já compiladas do cache mais
+        // recente do repositório; sem ele, cada uma compila tudo do zero.
+        let sources = Self.worktreeSources(among: found, usedWithin: retentionInterval)
+        found.removeAll { sources.contains($0.path) }
+        for path in sources { logger.log("Mantido \(path): fonte das dependências de worktrees novas", level: .info) }
         // Worktrees e scratchpads de agentes costumam estar em uso por uma
         // sessão aberta: entre um build e outro o lock do cargo está livre,
         // então só entra o que ficou parado por `agentIdleInterval`.
@@ -234,6 +257,59 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             }
         }
         return unique.values.sorted { $0.path < $1.path }
+    }
+
+    /// Identifica o workspace pelo repositório e pela posição dentro dele, igual
+    /// no checkout principal e em cada worktree. Lê o `.git` direto, sem chamar o Git.
+    static func sharedWorkspace(of workspace: String) -> String? {
+        let fileManager = FileManager.default
+        var root = URL(fileURLWithPath: workspace).resolvingSymlinksInPath().path
+        while root != "/", !fileManager.fileExists(atPath: (root as NSString).appendingPathComponent(".git")) {
+            root = (root as NSString).deletingLastPathComponent
+        }
+        guard root != "/" else { return nil }
+        var common = (root as NSString).appendingPathComponent(".git")
+        var isDirectory: ObjCBool = false
+        fileManager.fileExists(atPath: common, isDirectory: &isDirectory)
+        if !isDirectory.boolValue {
+            // Worktree: `gitdir: <repositório>/.git/worktrees/<nome>`.
+            guard let link = try? String(contentsOfFile: common, encoding: .utf8), link.hasPrefix("gitdir: ") else { return nil }
+            let gitDir = link.dropFirst("gitdir: ".count).trimmingCharacters(in: .whitespacesAndNewlines) as NSString
+            let container = gitDir.deletingLastPathComponent as NSString
+            guard container.lastPathComponent == "worktrees" else { return nil }
+            common = URL(fileURLWithPath: container.deletingLastPathComponent).resolvingSymlinksInPath().path
+        }
+        guard !subdirectories(of: (common as NSString).appendingPathComponent("worktrees")).isEmpty else { return nil }
+        let canonical = URL(fileURLWithPath: workspace).resolvingSymlinksInPath().path
+        return common + "|" + canonical.dropFirst(root.count)
+    }
+
+    /// O cache usado por último de cada workspace com worktrees, se ainda recente.
+    static func worktreeSources(among plans: [TargetPlan], usedWithin interval: TimeInterval) -> Set<String> {
+        let groups = Dictionary(grouping: plans.filter { $0.sharedWorkspace != nil }, by: { $0.sharedWorkspace ?? "" })
+        let cutoff = Date().addingTimeInterval(-interval)
+        return Set(groups.values.compactMap { group in
+            let newest = group.map { ($0.path, $0.paths.map(lastUse).max() ?? .distantPast) }.max { $0.1 < $1.1 }
+            guard let newest, newest.1 >= cutoff else { return nil }
+            return newest.0
+        })
+    }
+
+    /// Pastas `build/<2 hex>/<14 hex>` do Cargo que nenhum workspace conhecido usa
+    /// e sem build há `interval`. O prazo cobre projetos fora da raiz varrida.
+    static func orphanBuildDirectories(cargoHome: String, known: Set<String>, idleFor interval: TimeInterval) -> [String] {
+        func isHash(_ path: String, length: Int) -> Bool {
+            let name = (path as NSString).lastPathComponent
+            return name.count == length && name.allSatisfy(\.isHexDigit)
+        }
+        return subdirectories(of: (cargoHome as NSString).appendingPathComponent("build"))
+            .filter { isHash($0, length: 2) }
+            .flatMap { subdirectories(of: $0) }
+            .filter { path in
+                isHash(path, length: 14) && isCargoTargetDirectory(path)
+                    && !known.contains(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
+                    && !wasUsedRecently(path, within: interval)
+            }
     }
 
     private static func containsSources(_ path: String, metadata: CargoMetadata) -> Bool {
@@ -302,20 +378,21 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// cargo reescreve a cada compilação (o próprio target, cada perfil e seus
     /// `deps`/`.fingerprint`/`incremental`), sem percorrer milhões de arquivos.
     static func wasUsedRecently(_ path: String, within interval: TimeInterval) -> Bool {
-        let cutoff = Date().addingTimeInterval(-interval)
-        let fileManager = FileManager.default
-        func modified(_ candidate: String) -> Bool {
-            guard let date = (try? fileManager.attributesOfItem(atPath: candidate))?[.modificationDate] as? Date else { return false }
-            return date >= cutoff
+        lastUse(path) >= Date().addingTimeInterval(-interval)
+    }
+
+    private static func lastUse(_ path: String) -> Date {
+        func modified(_ candidate: String) -> Date {
+            (try? FileManager.default.attributesOfItem(atPath: candidate))?[.modificationDate] as? Date ?? .distantPast
         }
-        if modified(path) { return true }
-        for profile in subdirectories(of: path) {
-            if modified(profile) { return true }
-            for inner in ["deps", ".fingerprint", "incremental", "build"] where modified((profile as NSString).appendingPathComponent(inner)) {
-                return true
-            }
+        let profiles = subdirectories(of: path)
+        let inner = profiles.flatMap { profile in
+            ["deps", ".fingerprint", "incremental", "build"].map { (profile as NSString).appendingPathComponent($0) }
         }
-        return false
+        // Um build que só refaz crates já conhecidos não mexe nas pastas de cima,
+        // mas abre uma sessão nova em `incremental/<crate>`.
+        let sessions = profiles.flatMap { subdirectories(of: ($0 as NSString).appendingPathComponent("incremental")) }
+        return ([path] + profiles + inner + sessions).map(modified).max() ?? .distantPast
     }
 
     private static func isCargoTargetDirectory(_ path: String) -> Bool {
