@@ -35,8 +35,13 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// Pastas ocultas dentro de um projeto que guardam worktrees de agentes.
     static let worktreeContainers: Set<String> = [".claude", ".codex", ".worktrees"]
 
+    /// Variáveis extras para o Cargo (testes isolam o `CARGO_HOME`).
+    private let cargoEnvironment: [String: String]
+
     init(useTrash: Bool = true, projectRoot: String = "~/Projects", home: String = NSHomeDirectory(), minimumSize: Int64 = 0,
-         agentTempRoot: String = "/private/tmp/claude-\(getuid())", agentIdleInterval: TimeInterval = 3600) {
+         agentTempRoot: String = "/private/tmp/claude-\(getuid())", agentIdleInterval: TimeInterval = 3600,
+         cargoEnvironment: [String: String] = [:]) {
+        self.cargoEnvironment = cargoEnvironment
         self.useTrash = useTrash
         self.projectRoot = projectRoot
         self.home = home
@@ -47,19 +52,31 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
 
     struct TargetPlan: Sendable {
         let path: String
+        /// Diretório de build separado do mesmo workspace (`build.build-dir`,
+        /// Cargo 1.91+): com `build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"`
+        /// deps, incremental e build scripts — quase todo o peso — ficam em
+        /// `~/.cargo/build/<hash>` e o `target/` só guarda os produtos finais. As duas
+        /// pastas são um item só: medidas juntas, um `cargo clean` para ambas e
+        /// nenhuma apagada se a outra estiver com build em andamento.
+        let buildPath: String?
         let displayName: String
         /// Nil para caches sem manifesto: mantêm a limpeza reversível anterior.
         let manifestPath: String?
         let workingDirectory: String?
         let usesCargoClean: Bool
 
-        init(path: String, displayName: String, manifestPath: String?, workingDirectory: String?, usesCargoClean: Bool = true) {
+        init(path: String, buildPath: String? = nil, displayName: String, manifestPath: String?, workingDirectory: String?,
+             usesCargoClean: Bool = true) {
             self.path = path
+            self.buildPath = buildPath == path ? nil : buildPath
             self.displayName = displayName
             self.manifestPath = manifestPath
             self.workingDirectory = workingDirectory
             self.usesCargoClean = manifestPath != nil && usesCargoClean
         }
+
+        /// O `target/` e, se houver, o diretório de build separado.
+        var paths: [String] { [path] + (buildPath.map { [$0] } ?? []) }
     }
 
     private struct CargoMetadata: Decodable {
@@ -84,6 +101,8 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         var path: String { plan.path }
         var displayName: String { plan.displayName }
         let size: Int64
+        /// Tamanho de cada pasta do plano (`target/` e build-dir).
+        let pathSizes: [(String, Int64)]
     }
 
     // MARK: - Descoberta
@@ -95,11 +114,13 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// tamanhos são medidos em lote, atrás do `duGate` global.
     private func findTargets(progress: (@Sendable (String) -> Void)?) async -> [Candidate] {
         let found = await runBlockingCancellable { flag in self.discoverTargetDirectories(cancellation: flag) }
-        progress?(String(localized: "Measuring \(found.count) paths…"))
-        let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: found.map(\.path))
+        let paths = found.flatMap(\.paths)
+        progress?(String(localized: "Measuring \(paths.count) paths…"))
+        let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: paths)
         return found.compactMap { plan in
-            let size = sizes[plan.path] ?? 0
-            return size > minimumSize ? Candidate(plan: plan, size: size) : nil
+            let pathSizes = plan.paths.map { ($0, sizes[$0] ?? 0) }
+            let size = pathSizes.reduce(Int64(0)) { $0 + $1.1 }
+            return size > minimumSize ? Candidate(plan: plan, size: size, pathSizes: pathSizes) : nil
         }.sorted { $0.size > $1.size }
     }
 
@@ -144,7 +165,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                   cancellation: CancellationFlag? = nil) -> (output: String, error: String, exitCode: Int32) {
         shell.run("/usr/bin/env", ["cargo"] + arguments, timeout: timeout,
                   cancellation: cancellation, workingDirectory: URL(fileURLWithPath: directory),
-                  environment: ["RUSTUP_AUTO_INSTALL": "0"])
+                  environment: cargoEnvironment.merging(["RUSTUP_AUTO_INSTALL": "0"]) { _, fixed in fixed })
     }
 
     func discoverTargetDirectories(cancellation: CancellationFlag? = nil) -> [TargetPlan] {
@@ -157,17 +178,22 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             let result = runCargo(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path", manifest], at: directory, cancellation: cancellation)
             if result.exitCode == 0,
                let metadata = try? JSONDecoder().decode(CargoMetadata.self, from: Data(result.output.utf8)) {
-                let paths = Set([metadata.target_directory, metadata.build_directory].compactMap { $0 })
-                for path in paths {
-                    let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-                    let workspace = URL(fileURLWithPath: metadata.workspace_root).resolvingSymlinksInPath().path
-                    // Exige uma marca do Cargo ou a impressão de builds antigos.
-                    // Fontes e ancestrais do workspace nunca são saídas geradas.
-                    guard !ScanResult.containsPath(workspace, in: canonical),
-                          !Self.containsSources(canonical, metadata: metadata),
-                          Self.hasCargoCacheTag(canonical) || Self.isLegacyCargoCache(canonical) else { continue }
-                    found.append(TargetPlan(path: canonical, displayName: Self.displayPath(canonical, under: root),
-                                            manifestPath: manifest, workingDirectory: directory, usesCargoClean: Self.hasCargoCacheTag(canonical)))
+                let workspace = URL(fileURLWithPath: metadata.workspace_root).resolvingSymlinksInPath().path
+                // Exige uma marca do Cargo ou a impressão de builds antigos.
+                // Fontes e ancestrais do workspace nunca são saídas geradas.
+                let valid = [metadata.target_directory, metadata.build_directory].compactMap { $0 }.map {
+                    URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
+                }.filter { canonical in
+                    !ScanResult.containsPath(workspace, in: canonical)
+                        && !Self.containsSources(canonical, metadata: metadata)
+                        && (Self.hasCargoCacheTag(canonical) || Self.isLegacyCargoCache(canonical))
+                }
+                if let path = valid.first {
+                    // `cargo clean` só cobre as duas pastas juntas se ambas forem do Cargo novo.
+                    let tagged = valid.allSatisfy { Self.hasCargoCacheTag($0) }
+                    found.append(TargetPlan(path: path, buildPath: valid.dropFirst().first,
+                                            displayName: Self.displayPath(path, under: root),
+                                            manifestPath: manifest, workingDirectory: directory, usesCargoClean: tagged))
                 }
             } else {
                 // Cargo ausente/toolchain indisponível: ainda reconhece o target
@@ -197,7 +223,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             let inAgentArea = ScanResult.containsPath(plan.path, in: agentTempRoot)
                 || Self.isInsideWorktreeContainer(plan.path, under: canonicalRoot)
                 || Self.isInsideWorktreeContainer(plan.path, under: home)
-            return inAgentArea && Self.wasUsedRecently(plan.path, within: agentIdleInterval)
+            return inAgentArea && plan.paths.contains { Self.wasUsedRecently($0, within: agentIdleInterval) }
         }
         // Um workspace compartilha o target entre todos os membros.
         var unique: [String: TargetPlan] = [:]
@@ -325,6 +351,12 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// `.cargo-artifact-lock`. Se não conseguimos tomar algum deles, há um
     /// `cargo build/test` rodando e apagar o diretório agora corromperia o build
     /// em curso.
+    /// Build em andamento em qualquer pasta do plano. Com build-dir, o
+    /// `cargo check` só trava o `.cargo-build-lock` de `~/.cargo/build/<hash>`.
+    func isBuildInProgress(_ plan: TargetPlan) -> Bool {
+        plan.paths.contains { isBuildInProgress(targetPath: $0) }
+    }
+
     func isBuildInProgress(targetPath: String) -> Bool {
         let fileManager = FileManager.default
         let profiles = (try? fileManager.contentsOfDirectory(atPath: targetPath)) ?? []
@@ -359,8 +391,8 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         progress?(String(localized: "Scanning Rust projects…"))
 
         let candidates = await findTargets(progress: progress)
-        let available = candidates.filter { !isBuildInProgress(targetPath: $0.path) }
-        let pathSizes = Dictionary(available.map { ($0.path, $0.size) }, uniquingKeysWith: max)
+        let available = candidates.filter { !isBuildInProgress($0.plan) }
+        let pathSizes = Dictionary(available.flatMap(\.pathSizes), uniquingKeysWith: max)
         let totalSize = pathSizes.values.reduce(Int64(0), +)
 
         let mounts = candidates.isEmpty ? [:] : await dockerMountPoints()
@@ -369,7 +401,10 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             if candidate.plan.manifestPath != nil, !candidate.plan.usesCargoClean {
                 note = String(localized: " — legacy cache (Trash)")
             }
-            if isBuildInProgress(targetPath: candidate.path) {
+            if let buildPath = candidate.plan.buildPath {
+                note += " + build-dir \((buildPath as NSString).abbreviatingWithTildeInPath)"
+            }
+            if isBuildInProgress(candidate.plan) {
                 note = " — build running, will be skipped"
             } else if let container = mounts[candidate.path] {
                 note = " — Docker mount point (\(container)), contents only"
@@ -403,7 +438,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         let mounts = candidates.isEmpty ? [:] : await dockerMountPoints()
 
         for candidate in candidates {
-            if isBuildInProgress(targetPath: candidate.path) {
+            if isBuildInProgress(candidate.plan) {
                 errors.append(String(localized: "Skipped \(candidate.displayName): a Cargo build is running"))
                 logger.log("Pulando \(candidate.path): build do cargo em andamento", level: .warning)
                 continue
@@ -419,27 +454,36 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             // Projetos validados usam Cargo. Em pontos de montagem Docker e
             // caches sem manifesto, preserva a pasta e esvazia só seu conteúdo.
             let path = candidate.path
+            let buildPath = candidate.plan.buildPath
             let failures: [String]
             if candidate.plan.usesCargoClean, let manifest = candidate.plan.manifestPath, let directory = candidate.plan.workingDirectory, mounts[path] == nil {
                 let result = await runBlockingCancellable { flag in
-                    self.cleanWithCargo(targetPath: path, manifestPath: manifest, workingDirectory: directory, cancellation: flag)
+                    self.cleanWithCargo(targetPath: path, buildPath: buildPath, manifestPath: manifest,
+                                        workingDirectory: directory, cancellation: flag)
                 }
                 failures = result.exitCode == 0 ? [] : [result.error]
             } else {
                 // Os legados com manifesto continuam sendo validados pelo Cargo,
                 // mas não precisam da tag que só versões novas passaram a gravar.
                 if let manifest = candidate.plan.manifestPath, let directory = candidate.plan.workingDirectory {
+                    let plan = candidate.plan
                     let valid = await runBlockingCancellable { flag in
-                        self.validatedCargoOutput(path, manifestPath: manifest, workingDirectory: directory, cancellation: flag)
+                        plan.paths.allSatisfy {
+                            self.validatedCargoOutput($0, manifestPath: manifest, workingDirectory: directory, cancellation: flag)
+                        }
                     }
                     if !valid {
                         errors.append(String(localized: "Could not validate Cargo output for \(candidate.displayName)"))
                         continue
                     }
                 }
-                failures = await runBlocking { self.emptyDirectory(atPath: path) }
+                let paths = candidate.plan.paths
+                failures = await runBlocking { paths.flatMap { self.emptyDirectory(atPath: $0) } }
             }
-            let remaining = await fileHelper.sizeOfDirectoryAsync(atPath: candidate.path)
+            var remaining: Int64 = 0
+            for remainingPath in candidate.plan.paths {
+                remaining += await fileHelper.sizeOfDirectoryAsync(atPath: remainingPath)
+            }
             let freed = max(0, candidate.size - remaining)
             bytesRemoved += freed
 
@@ -468,19 +512,24 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
 
     /// Fixa os dois diretórios de saída no alvo medido. Uma configuração de
     /// build-dir separada ou alterada após o scan não amplia a exclusão.
-    func cleanWithCargo(targetPath: String, manifestPath: String, workingDirectory: String,
+    /// Sem `buildPath`, o build-dir é fixado no próprio `targetPath`.
+    func cleanWithCargo(targetPath: String, buildPath: String? = nil, manifestPath: String, workingDirectory: String,
                         cancellation: CancellationFlag? = nil) -> (output: String, error: String, exitCode: Int32) {
-        guard Self.hasCargoCacheTag(targetPath), !isBuildInProgress(targetPath: targetPath) else {
+        let target = URL(fileURLWithPath: targetPath).resolvingSymlinksInPath().path
+        let build = URL(fileURLWithPath: buildPath ?? targetPath).resolvingSymlinksInPath().path
+        let outputs = Array(Set([target, build]))
+        guard outputs.allSatisfy({ Self.hasCargoCacheTag($0) && !isBuildInProgress(targetPath: $0) }) else {
             return ("", "Cargo cache is unavailable or a build is running", -1)
         }
-        let canonical = URL(fileURLWithPath: targetPath).resolvingSymlinksInPath().path
-        guard validatedCargoOutput(canonical, manifestPath: manifestPath, workingDirectory: workingDirectory, cancellation: cancellation) else {
+        guard outputs.allSatisfy({
+            validatedCargoOutput($0, manifestPath: manifestPath, workingDirectory: workingDirectory, cancellation: cancellation)
+        }) else {
             return ("", "Could not validate Cargo output without source files", -1)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
-        let quoted = String(decoding: (try? encoder.encode(canonical)) ?? Data(), as: UTF8.self)
-        return runCargo(["clean", "--offline", "--manifest-path", manifestPath, "--target-dir", canonical,
+        let quoted = String(decoding: (try? encoder.encode(build)) ?? Data(), as: UTF8.self)
+        return runCargo(["clean", "--offline", "--manifest-path", manifestPath, "--target-dir", target,
                          "--config", "build.build-dir=" + quoted], at: workingDirectory, timeout: 300, cancellation: cancellation)
     }
 
