@@ -52,6 +52,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Oculta o ícone do Dock
         NSApp.setActivationPolicy(.accessory)
 
+        // Grava a pilha em ~/Library/Logs/MAC-LIMPO quando a thread principal
+        // trava, para investigar congelamentos que o macOS não registra.
+        HangWatchdog.shared.start()
+        // Desenvolvimento: MACLIMPO_FORCE_HANG=<segundos> trava a main de propósito
+        // (testa o vigia).
+        if let seconds = Double(ProcessInfo.processInfo.environment["MACLIMPO_FORCE_HANG"] ?? "") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { Thread.sleep(forTimeInterval: seconds) }
+        }
+
         // Cria o item no menu bar
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 

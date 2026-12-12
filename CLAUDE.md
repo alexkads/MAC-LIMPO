@@ -100,6 +100,10 @@ Full-disk map: summary by file category, native folder tree, file-type panel, la
 - The window is hosted by an `NSHostingController` with `sceneBridgingOptions = [.toolbars, .title]`, so `.toolbar` in `DiskXRayWindowView` becomes the window's native `NSToolbar`.
 - `Models/DiskXRay.swift` — `DiskOverview` (APFS container from `diskutil apfs list -plist`) and `Firmlinks`.
 
+### Hang watchdog
+
+`Utilities/HangWatchdog.swift`, started in `applicationDidFinishLaunching`: a dedicated `Thread` (not GCD, not the cooperative pool — it must not starve with the app) pings the main queue every 0.5 s; if the main thread doesn't answer for 2 s it runs `/usr/bin/sample` on the app and writes `~/Library/Logs/MAC-LIMPO/hang-<date>.txt` (once per hang, newest 10 kept) and logs how long the hang lasted. macOS keeps no hang report for a menu-bar app, so this file is where to look when someone says the popover froze.
+
 ### Themes and the native popover
 
 `AppTheme` (`Models/Theme.swift`): **Liquid Glass** (default, first in the picker), Classic, Cyberpunk, Matrix. `ThemePalette.surfaceStyle` (`solid`/`neon`/`glass`) says how surfaces are built. With Liquid Glass, `MenuBarView` renders `NativeMenuBarView` — **system components only** (List/Section, Gauge, LabeledContent, Picker, Toggle, ProgressView, NSSearchField) plus native glass (`glassEffect`, `GlassEffectContainer`, `.glass`/`.glassProminent`) on controls and floating panels; never simulate glass with blur. Content stays on semantic fills (no glass-on-glass). Shared modifiers live in `Views/Components/ThemeStyles.swift`. Respect Reduce Transparency/Motion and Increase Contrast.
@@ -122,7 +126,7 @@ MkDocs Material in `docs/` (+ `overrides/` for Open Graph/JSON-LD), English and 
 
 ### Development hooks (env vars)
 
-`MACLIMPO_THEME`, `MACLIMPO_APPEARANCE=light|dark`, `MACLIMPO_OPEN_XRAY=1`, `MACLIMPO_XRAY_ROOT=<folder>`, `MACLIMPO_XRAY_LOGICAL=1`, `MACLIMPO_XRAY_3D=1|0`, `MACLIMPO_XRAY_HOVER=<x>,<y>` (pointer at a map fraction, for the 3D tooltip), `MACLIMPO_XRAY_DEMO=1`, `MACLIMPO_XRAY_MAGNIFY=<factor>`, `MACLIMPO_XRAY_FOCUS=<file name>` (select + Magnify to Selection), `MACLIMPO_XRAY_SELECT=<name>` (select as the tree does), `MACLIMPO_SNAPSHOT=<png>` / `MACLIMPO_SNAPSHOT_POPOVER=<png>` with `MACLIMPO_SNAPSHOT_DELAY`, `MACLIMPO_WELCOME=1|0` (force/suppress the welcome balloon), `MACLIMPO_UPDATE_URL=<url|file://>` (update manifest), `MACLIMPO_UPDATE_INSTALLER=<url|file://>` (install script used to update). Snapshots use `cacheDisplay`, which does **not** render Liquid Glass materials — verify glass on screen.
+`MACLIMPO_THEME`, `MACLIMPO_APPEARANCE=light|dark`, `MACLIMPO_OPEN_XRAY=1`, `MACLIMPO_XRAY_ROOT=<folder>`, `MACLIMPO_XRAY_LOGICAL=1`, `MACLIMPO_XRAY_3D=1|0`, `MACLIMPO_XRAY_HOVER=<x>,<y>` (pointer at a map fraction, for the 3D tooltip), `MACLIMPO_XRAY_DEMO=1`, `MACLIMPO_XRAY_MAGNIFY=<factor>`, `MACLIMPO_XRAY_FOCUS=<file name>` (select + Magnify to Selection), `MACLIMPO_XRAY_SELECT=<name>` (select as the tree does), `MACLIMPO_SNAPSHOT=<png>` / `MACLIMPO_SNAPSHOT_POPOVER=<png>` with `MACLIMPO_SNAPSHOT_DELAY`, `MACLIMPO_WELCOME=1|0` (force/suppress the welcome balloon), `MACLIMPO_UPDATE_URL=<url|file://>` (update manifest), `MACLIMPO_UPDATE_INSTALLER=<url|file://>` (install script used to update), `MACLIMPO_FORCE_HANG=<seconds>` (blocks the main thread 2 s after launch, to test the hang watchdog). Snapshots use `cacheDisplay`, which does **not** render Liquid Glass materials — verify glass on screen.
 
 ## Conventions
 
