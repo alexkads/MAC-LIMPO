@@ -197,8 +197,12 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         try Data(text.utf8).write(to: file)
     }
 
-    private func cargoService(in root: URL) throws -> RustTargetsCleaningService {
-        let service = RustTargetsCleaningService(useTrash: false, projectRoot: root.path, home: root.path)
+    /// `CARGO_HOME` temporário: o `~/.cargo/config.toml` de quem roda os testes
+    /// (ex.: um `build-dir` global) não pode mudar onde o Cargo grava.
+    private func cargoService(in root: URL, cargoHome: URL? = nil) throws -> RustTargetsCleaningService {
+        let isolatedHome = try cargoHome ?? makeHome()
+        let service = RustTargetsCleaningService(useTrash: false, projectRoot: root.path, home: root.path,
+                                                 cargoEnvironment: ["CARGO_HOME": isolatedHome.path])
         let result = service.runCargo(["--version"], at: root.path)
         guard result.exitCode == 0 else { throw XCTSkip("Cargo is not installed: \(result.error)") }
         if ProcessInfo.processInfo.environment["CARGO_TARGET_DIR"] != nil {
@@ -249,6 +253,57 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("Cargo.lock")), lockfile)
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("crates/one/src/main.rs")), source)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(".cargo/config.toml").path))
+    }
+
+    /// Layout do `build-dir` global (`{cargo-cache-home}/build/{workspace-path-hash}`):
+    /// o peso fica em `$CARGO_HOME/build/<hash>` e o `target/` só tem os produtos
+    /// finais. As duas pastas são um item só, travado por um build em qualquer
+    /// uma delas, e um `cargo clean` limpa as duas.
+    func testGlobalBuildDirIsCleanedTogetherWithTarget() async throws {
+        let cargoHome = try makeHome()
+        try write("config.toml", "[build]\nbuild-dir = \"{cargo-cache-home}/build/{workspace-path-hash}\"\n", in: cargoHome)
+        let root = try makeHome().appendingPathComponent("app")
+        try write("Cargo.toml", "[workspace]\nmembers=[\"crates/one\",\"crates/two\"]\nresolver=\"2\"\n", in: root)
+        for name in ["one", "two"] {
+            try write("crates/\(name)/Cargo.toml", "[package]\nname=\"\(name)\"\nversion=\"0.1.0\"\nedition=\"2021\"\n", in: root)
+            try write("crates/\(name)/src/main.rs", "fn main() { println!(\"ok\"); }", in: root)
+        }
+        let service = try cargoService(in: root, cargoHome: cargoHome)
+        let built = service.runCargo(["build", "--offline"], at: root.path, timeout: 60)
+        XCTAssertEqual(built.exitCode, 0, built.error)
+
+        let plans = service.discoverTargetDirectories()
+        XCTAssertEqual(plans.count, 1, "target/ and build-dir are one workspace")
+        let plan = try XCTUnwrap(plans.first)
+        let cargoBuild = cargoHome.appendingPathComponent("build").resolvingSymlinksInPath().path
+        XCTAssertEqual(plan.path, root.appendingPathComponent("target").resolvingSymlinksInPath().path)
+        let buildPath = try XCTUnwrap(plan.buildPath, "build-dir must be part of the plan")
+        XCTAssertTrue(ScanResult.containsPath(buildPath, in: cargoBuild), buildPath)
+        XCTAssertTrue(plan.usesCargoClean)
+
+        let scan = await service.scan(progress: nil)
+        XCTAssertEqual(Set(scan.pathSizes.keys), Set([plan.path, buildPath]))
+        XCTAssertGreaterThan(scan.pathSizes[buildPath] ?? 0, 0, "the heavy part lives in build-dir")
+
+        // `cargo check` com build-dir trava só o lock do build-dir.
+        let buildLock = URL(fileURLWithPath: buildPath).appendingPathComponent("debug/.cargo-build-lock")
+        if !FileManager.default.fileExists(atPath: buildLock.path) { try Data().write(to: buildLock) }
+        let descriptor = open(buildLock.path, O_RDONLY)
+        defer { close(descriptor) }
+        XCTAssertEqual(flock(descriptor, LOCK_EX), 0)
+        let busyScan = await service.scan(progress: nil)
+        XCTAssertEqual(busyScan.estimatedSize, 0, "a build in build-dir makes the whole workspace busy")
+        let busyClean = await service.clean()
+        XCTAssertFalse(busyClean.success)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: plan.path), "target/ must survive a build running in build-dir")
+        flock(descriptor, LOCK_UN)
+
+        let cleaned = await service.clean()
+        XCTAssertTrue(cleaned.success, cleaned.errors.joined(separator: "\n"))
+        XCTAssertEqual(cleaned.filesRemoved, 1, "one cleanup for the workspace")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: plan.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: buildPath), "cargo clean removes the build-dir too")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("crates/one/src/main.rs").path))
     }
 
     func testCleanPinsOutputEvenWhenConfigurationChanges() throws {
@@ -337,7 +392,7 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
             .discoverTargetDirectories(cancellation: flag).isEmpty)
     }
 
-    func testSeparateBuildDirectoryIsDetectedWithoutRustcInfo() throws {
+    func testSeparateBuildDirectoryJoinsTargetWithoutRustcInfo() throws {
         let root = try makeHome()
         try write("Cargo.toml", "[package]\nname=\"split_cache\"\nversion=\"0.1.0\"\nedition=\"2021\"\n", in: root)
         try write("src/main.rs", "fn main() {}", in: root)
@@ -349,8 +404,10 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
               buildDirectory.hasSuffix("/intermediate") else { throw XCTSkip("This Cargo does not expose separate build directories") }
         try makeFolder("output", in: root, tag: cargoTag, rustcInfo: true)
         try makeFolder("intermediate", in: root, tag: cargoTag)
-        let paths = Set(service.discoverTargetDirectories().map(\.path))
-        XCTAssertEqual(paths, Set(["output", "intermediate"].map { root.appendingPathComponent($0).resolvingSymlinksInPath().path }))
+        let plans = service.discoverTargetDirectories()
+        XCTAssertEqual(plans.count, 1, "target-dir and build-dir are one cleanup")
+        XCTAssertEqual(Set(plans.flatMap(\.paths)),
+                       Set(["output", "intermediate"].map { root.appendingPathComponent($0).resolvingSymlinksInPath().path }))
     }
 
     func testLegacyCacheWithoutTagIsVisibleAndUsesContentsCleanup() async throws {
