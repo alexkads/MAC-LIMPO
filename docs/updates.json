@@ -1,26 +1,24 @@
 {
-  "version": "1.3.35",
+  "version": "1.3.36",
   "date": "2026-12-16",
   "important": false,
-  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.35",
+  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.36",
   "notes": {
     "en": {
-      "title": "More Rust space: the whole Cargo cache and orphaned build folders",
+      "title": "Rust Targets shows what's in ~/.cargo/build",
       "changes": [
-        "Cargo/Rust now also cleans extracted crate sources (~/.cargo/registry/src) and RustSec databases; installed tools and config are never touched.",
-        "Rust Targets treats a project's target/ and its Cargo build-dir (~/.cargo/build) as one item, cleaned with a single cargo clean.",
-        "Build folders in ~/.cargo/build whose project no longer exists are cleaned after 14 days without a build."
+        "Git worktrees in hidden folders (.wt-*) are now scanned, so their Cargo build folders can be cleaned.",
+        "What Rust Targets keeps on purpose is shown: the row says \"X GB kept\" and its tooltip lists each folder and why."
       ],
-      "why": "With Cargo's new build-dir, most of the weight of Rust builds moved to ~/.cargo, where MAC-LIMPO only saw part of it."
+      "why": "Most of ~/.cargo/build didn't appear anywhere, with no explanation."
     },
     "pt-BR": {
-      "title": "Mais espaço do Rust: o cache inteiro do Cargo e as pastas de build órfãs",
+      "title": "Rust Targets mostra o que há no ~/.cargo/build",
       "changes": [
-        "Cargo/Rust passa a limpar também as fontes extraídas dos crates (~/.cargo/registry/src) e as bases do RustSec; ferramentas instaladas e configuração nunca saem.",
-        "Rust Targets trata o target/ do projeto e o build-dir do Cargo (~/.cargo/build) como um item só, limpo com um único cargo clean.",
-        "Pastas de ~/.cargo/build cujo projeto não existe mais são limpas depois de 14 dias sem build."
+        "Worktrees do Git em pastas ocultas (.wt-*) passam a ser varridas, e as pastas de build do Cargo delas podem ser limpas.",
+        "O que o Rust Targets guarda de propósito aparece: a linha mostra \"X GB guardados\" e a dica lista cada pasta e o motivo."
       ],
-      "why": "Com o novo build-dir do Cargo, quase todo o peso dos builds de Rust foi para o ~/.cargo, que o MAC-LIMPO só enxergava em parte."
+      "why": "A maior parte do ~/.cargo/build não aparecia em lugar nenhum, sem explicação."
     }
   }
 }
