@@ -28,6 +28,54 @@
         }
       }
     },
+    "%@ (%@) — no project found, last build %@; cleaned after 14 days without a build" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — no project found, last build %3$@; cleaned after 14 days without a build"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — nenhum projeto encontrado, último build %3$@; entra na limpeza após 14 dias sem build"
+          }
+        }
+      }
+    },
+    "%@ (%@) — source of the compiled dependencies for new worktrees" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — source of the compiled dependencies for new worktrees"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — fonte das dependências compiladas para worktrees novas"
+          }
+        }
+      }
+    },
+    "%@ (%@) — worktree built in the last hour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — worktree built in the last hour"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — worktree com build na última hora"
+          }
+        }
+      }
+    },
     "%@ file" : {
       "localizations" : {
         "pt-BR" : {
@@ -92,6 +140,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ itens · escaneado em %2$lld s"
+          }
+        }
+      }
+    },
+    "%@ kept" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ guardados"
           }
         }
       }
@@ -1964,6 +2022,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ela entra na próxima vez que o MAC-LIMPO abrir — ou reabra agora."
+          }
+        }
+      }
+    },
+    "Kept, not counted in the total:" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardados, fora do total:"
           }
         }
       }
@@ -3897,6 +3965,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "• %@"
+          }
+        }
+      }
+    },
+    "…and %lld more" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "…e mais %lld"
           }
         }
       }

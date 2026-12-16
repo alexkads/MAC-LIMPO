@@ -179,6 +179,63 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         XCTAssertEqual(found, [build + "/aa/00000000000001"], "in use, recent, not a hash or not a Cargo cache")
     }
 
+    /// `git worktree add` numa pasta oculta (`RecordarFotos/.wt-vlb-projetor-63`):
+    /// sem varrê-la, o build-dir dela ficava sem dono e sumia por 14 dias.
+    func testHiddenGitWorktreesAreDiscoveredAndTreatedAsWorktrees() throws {
+        let root = try makeHome()
+        for path in ["app/Cargo.toml", "app/.wt-feature/Cargo.toml", "app/.hidden/Cargo.toml", "app-worktrees/x/Cargo.toml"] {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("[package]\n".utf8).write(to: url)
+        }
+        for checkout in ["app/.wt-feature", "app-worktrees/x"] {
+            try Data("gitdir: /repo/.git/worktrees/x\n".utf8).write(to: root.appendingPathComponent(checkout + "/.git"))
+        }
+        let canonical = root.resolvingSymlinksInPath().path
+
+        XCTAssertEqual(Set(RustTargetsCleaningService.projectManifests(under: root.path)), [
+            canonical + "/app/Cargo.toml",
+            canonical + "/app/.wt-feature/Cargo.toml",
+            canonical + "/app-worktrees/x/Cargo.toml"
+        ])
+        XCTAssertTrue(RustTargetsCleaningService.isInsideWorktreeContainer(canonical + "/app/.wt-feature/target", under: canonical))
+        XCTAssertTrue(RustTargetsCleaningService.isInsideWorktreeContainer(canonical + "/app-worktrees/x/target", under: canonical))
+        XCTAssertFalse(RustTargetsCleaningService.isInsideWorktreeContainer(canonical + "/app/target", under: canonical))
+    }
+
+    /// O que fica de fora aparece com o motivo, em vez de sumir da lista.
+    func testRecentUnclaimedBuildDirectoryIsReportedAsKept() throws {
+        let cargoHome = try makeHome()
+        let projects = try makeHome()
+        try makeFolder("build/aa/00000000000001", in: cargoHome, tag: cargoTag, rustcInfo: true)
+        try makeFolder("build/bb/00000000000002", in: cargoHome, tag: cargoTag, rustcInfo: true)
+        try age(cargoHome.path + "/build/bb/00000000000002", days: 20)
+        let service = RustTargetsCleaningService(useTrash: false, projectRoot: projects.path, home: projects.path,
+                                                 agentTempRoot: projects.path + "/none",
+                                                 cargoEnvironment: ["CARGO_HOME": cargoHome.path])
+
+        let discovery = service.discover()
+
+        XCTAssertEqual(discovery.plans.map(\.path), [cargoHome.path + "/build/bb/00000000000002"])
+        XCTAssertEqual(discovery.kept.map(\.paths), [[cargoHome.path + "/build/aa/00000000000001"]])
+        guard case .unclaimedRecent = discovery.kept.first?.reason else { return XCTFail("motivo errado") }
+    }
+
+    func testKeptItemsShowInTheHelpTextWithALimit() {
+        var result = ScanResult(category: .rustTargets, estimatedSize: 10, itemCount: 1, items: [])
+        XCTAssertNil(result.keptSummary)
+        XCTAssertEqual(result.helpText(description: "desc"), "desc")
+
+        result.keptSize = 5_000_000_000
+        result.keptItems = (1...14).map { "item \($0)" }
+        XCTAssertNotNil(result.keptSummary)
+        let help = result.helpText(description: "desc", limit: 12)
+        XCTAssertTrue(help.contains("• item 12"))
+        XCTAssertFalse(help.contains("• item 13"))
+        XCTAssertTrue(help.contains("2"), "resume os que não couberam")
+        XCTAssertEqual(result.estimatedSize, 10, "o que fica de fora não entra no total")
+    }
+
     func testMainCheckoutAndWorktreeAreTheSameWorkspace() throws {
         let home = try makeHome()
         for path in ["repo/.git/worktrees/feat", "repo/backend", "feat/backend", "alone/.git", "loose"] { try makeFolder(path, in: home) }

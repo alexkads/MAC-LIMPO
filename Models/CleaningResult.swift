@@ -39,6 +39,28 @@ struct ScanResult {
     /// (Docker/brew) permanecem no restante sem caminho, sem estimativas inventadas.
     var pathSizes: [String: Int64] = [:]
 
+    /// O que a categoria achou mas deixa de fora de propósito (fora do total),
+    /// uma linha por item com o motivo. Mostrado na dica da categoria.
+    var keptSize: Int64 = 0
+    var keptItems: [String] = []
+
+    /// "75 GB kept" para a linha da categoria; nil se nada ficou de fora.
+    var keptSummary: String? {
+        keptSize > 0 ? String(localized: "\(ByteCountFormatter.string(fromByteCount: keptSize, countStyle: .file)) kept") : nil
+    }
+
+    /// Dica da categoria: a descrição e, se houver, o que ficou de fora.
+    /// Mostra os `limit` primeiros (em ordem de tamanho) e resume o resto.
+    func helpText(description: String, limit: Int = 12) -> String {
+        guard !keptItems.isEmpty else { return description }
+        var lines = keptItems.prefix(limit).map { "• " + $0 }
+        if keptItems.count > limit {
+            lines.append(String(localized: "…and \(keptItems.count - limit) more"))
+        }
+        return description + "\n\n" + String(localized: "Kept, not counted in the total:") + "\n"
+            + lines.joined(separator: "\n")
+    }
+
     init(
         category: CleaningCategory,
         estimatedSize: Int64,

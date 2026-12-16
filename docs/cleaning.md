@@ -104,7 +104,8 @@ workspaces' `build-dir` (`~/.cargo/build/<hash>`) belongs to Rust Targets, below
 
 Rust Targets discovers `Cargo.toml` files recursively under `~/Projects`, including
 Tauri applications, workspace members and agent worktrees kept in hidden folders
-(`.claude/worktrees`, `.codex/worktrees`, `.worktrees`). It also finds Cargo output
+(`.claude/worktrees`, `.codex/worktrees`, `.worktrees`) and Git worktrees in any
+hidden folder (a checkout whose `.git` is a file, such as `.wt-feature`). It also finds Cargo output
 folders by their fingerprint (`.rustc_info.json` plus Cargo's `CACHEDIR.TAG`) up to
 five levels inside hidden home folders (installer caches, `~/.codex/worktrees/…`) and
 in Claude Code scratchpads under `/tmp/claude-<uid>`. Outputs in agent worktrees and
@@ -114,6 +115,12 @@ using them. It asks `cargo metadata --no-deps
 project-local Cargo configuration applies. Shared workspace output is counted
 once. All nonempty caches are eligible; the former 50 MB cutoff is removed.
 Active builds are listed as skipped and excluded from the reclaimable estimate.
+
+What Rust Targets finds but keeps is not hidden: the row shows "X GB kept" and its
+tooltip lists each folder with the reason — the most recent cache of a repository
+with worktrees (new worktrees copy their compiled dependencies from it), a worktree
+built in the last hour, or a `~/.cargo/build/<hash>` folder with no project found
+that had a build in the last 14 days. Kept folders are not counted in the total.
 
 For validated outputs, cleanup runs `cargo clean --offline`, pinned to the measured
 output path. It removes build artifacts permanently; sources, manifests, lockfiles,

@@ -89,6 +89,29 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         var paths: [String] { [path] + (buildPath.map { [$0] } ?? []) }
     }
 
+    /// Por que um cache achado fica fora da limpeza. Aparece na dica da
+    /// categoria: sem isso o `~/.cargo/build` parecia não existir.
+    enum KeepReason: Sendable, Equatable {
+        /// O cache mais recente de um repositório com worktrees (as novas copiam dele).
+        case worktreeSource
+        /// Worktree com build há menos de `agentIdleInterval`: uma sessão pode estar nela.
+        case recentWorktreeBuild
+        /// `~/.cargo/build/<hash>` sem workspace conhecido, com build há menos
+        /// de `retentionInterval`: pode ser de um projeto fora da raiz varrida.
+        case unclaimedRecent(lastBuild: Date)
+    }
+
+    struct KeptPlan: Sendable {
+        let paths: [String]
+        let displayName: String
+        let reason: KeepReason
+    }
+
+    struct Discovery: Sendable {
+        var plans: [TargetPlan]
+        var kept: [KeptPlan]
+    }
+
     private struct CargoMetadata: Decodable {
         let workspace_root: String
         let target_directory: String
@@ -122,16 +145,23 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     ///
     /// A varredura de diretórios bloqueia, então roda fora do pool cooperativo; os
     /// tamanhos são medidos em lote, atrás do `duGate` global.
-    private func findTargets(progress: (@Sendable (String) -> Void)?) async -> [Candidate] {
-        let found = await runBlockingCancellable { flag in self.discoverTargetDirectories(cancellation: flag) }
-        let paths = found.flatMap(\.paths)
+    private func findTargets(progress: (@Sendable (String) -> Void)?, measuringKept: Bool = false)
+        async -> (candidates: [Candidate], kept: [(plan: KeptPlan, size: Int64)]) {
+        let discovery = await runBlockingCancellable { flag in self.discover(cancellation: flag) }
+        let found = discovery.plans
+        let kept = measuringKept ? discovery.kept : []
+        let paths = found.flatMap(\.paths) + kept.flatMap(\.paths)
         progress?(String(localized: "Measuring \(paths.count) paths…"))
         let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: paths)
-        return found.compactMap { plan in
+        let candidates = found.compactMap { plan in
             let pathSizes = plan.paths.map { ($0, sizes[$0] ?? 0) }
             let size = pathSizes.reduce(Int64(0)) { $0 + $1.1 }
             return size > minimumSize ? Candidate(plan: plan, size: size, pathSizes: pathSizes) : nil
         }.sorted { $0.size > $1.size }
+        let measuredKept = kept.map { plan in (plan, plan.paths.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) }) }
+            .filter { $0.1 > minimumSize }
+            .sorted { $0.1 > $1.1 }
+        return (candidates, measuredKept)
     }
 
     /// Descobre manifestos, incluindo membros de workspaces e projetos Tauri.
@@ -155,7 +185,10 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                 // Pastas ocultas ficam de fora, menos as que guardam worktrees de
                 // agentes (`.claude/worktrees`, `.codex/worktrees`): cada uma é
                 // uma cópia do projeto com o próprio `target/`.
-                let hiddenSkipped = name.hasPrefix(".") && !worktreeContainers.contains(name)
+                // Também entram as worktrees do Git guardadas em pasta oculta
+                // (`RecordarFotos/.wt-vlb-projetor-63`): sem isso o build-dir
+                // delas fica sem dono e some da lista por 14 dias.
+                let hiddenSkipped = name.hasPrefix(".") && !worktreeContainers.contains(name) && !isGitWorktree(url.path)
                 if hiddenSkipped || excluded.contains(name) || isCargoTargetDirectory(url.path) { walker.skipDescendants() }
             } else if name == "Cargo.toml", isRegularFile(url) {
                 manifests.append(url.path)
@@ -179,7 +212,12 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     }
 
     func discoverTargetDirectories(cancellation: CancellationFlag? = nil) -> [TargetPlan] {
-        guard cancellation?.isCancelled != true else { return [] }
+        discover(cancellation: cancellation).plans
+    }
+
+    /// O que limpar e o que fica de fora, com o motivo.
+    func discover(cancellation: CancellationFlag? = nil) -> Discovery {
+        guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
         let root = fileHelper.expandPath(projectRoot)
         var found: [TargetPlan] = []
         for manifest in Self.projectManifests(under: root, cancellation: cancellation) {
@@ -201,8 +239,12 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                 if let path = valid.first {
                     // `cargo clean` só cobre as duas pastas juntas se ambas forem do Cargo novo.
                     let tagged = valid.allSatisfy { Self.hasCargoCacheTag($0) }
+                    // Só o build-dir (`~/.cargo/build/<hash>`): o nome é o do workspace.
+                    let name = ScanResult.containsPath(path, in: root) || !ScanResult.containsPath(workspace, in: root)
+                        ? Self.displayPath(path, under: root)
+                        : Self.displayPath(workspace, under: root) + " → " + (path as NSString).abbreviatingWithTildeInPath
                     found.append(TargetPlan(path: path, buildPath: valid.dropFirst().first,
-                                            displayName: Self.displayPath(path, under: root),
+                                            displayName: name,
                                             manifestPath: manifest, workingDirectory: directory, usesCargoClean: tagged,
                                             sharedWorkspace: Self.sharedWorkspace(of: workspace)))
                 }
@@ -217,11 +259,12 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                 logger.log("Não foi possível consultar Cargo metadata em \(directory): \(result.error)", level: .debug)
             }
         }
-        guard cancellation?.isCancelled != true else { return [] }
+        guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
+        var kept: [KeptPlan] = []
         found += Self.hiddenCargoTargets(inHome: home).map {
             TargetPlan(path: $0.path, displayName: $0.displayName, manifestPath: nil, workingDirectory: nil)
         }
-        guard cancellation?.isCancelled != true else { return [] }
+        guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
         found += Self.fingerprintedTargets(under: agentTempRoot, maxDepth: 6).map {
             TargetPlan(path: $0, displayName: Self.displayPath($0, under: (agentTempRoot as NSString).deletingLastPathComponent),
                        manifestPath: nil, workingDirectory: nil)
@@ -230,12 +273,21 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         // nenhum manifesto aponta mais para ele.
         let cargoHome = cargoEnvironment["CARGO_HOME"] ?? (home as NSString).appendingPathComponent(".cargo")
         let known = Set(found.flatMap(\.paths).map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })
-        found += Self.orphanBuildDirectories(cargoHome: cargoHome, known: known, idleFor: retentionInterval).map {
-            TargetPlan(path: $0, displayName: Self.displayPath($0, under: home), manifestPath: nil, workingDirectory: nil)
+        for path in Self.unclaimedBuildDirectories(cargoHome: cargoHome, known: known) {
+            let lastBuild = Self.lastUse(path)
+            if lastBuild < Date().addingTimeInterval(-retentionInterval) {
+                found.append(TargetPlan(path: path, displayName: (path as NSString).abbreviatingWithTildeInPath,
+                                        manifestPath: nil, workingDirectory: nil))
+            } else {
+                kept.append(KeptPlan(paths: [path], displayName: (path as NSString).abbreviatingWithTildeInPath,
+                                     reason: .unclaimedRecent(lastBuild: lastBuild)))
+            }
         }
         // Uma worktree nova copia as dependências já compiladas do cache mais
         // recente do repositório; sem ele, cada uma compila tudo do zero.
         let sources = Self.worktreeSources(among: found, usedWithin: retentionInterval)
+        kept += found.filter { sources.contains($0.path) }
+            .map { KeptPlan(paths: $0.paths, displayName: $0.displayName, reason: .worktreeSource) }
         found.removeAll { sources.contains($0.path) }
         for path in sources { logger.log("Mantido \(path): fonte das dependências de worktrees novas", level: .info) }
         // Worktrees e scratchpads de agentes costumam estar em uso por uma
@@ -246,7 +298,9 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             let inAgentArea = ScanResult.containsPath(plan.path, in: agentTempRoot)
                 || Self.isInsideWorktreeContainer(plan.path, under: canonicalRoot)
                 || Self.isInsideWorktreeContainer(plan.path, under: home)
-            return inAgentArea && plan.paths.contains { Self.wasUsedRecently($0, within: agentIdleInterval) }
+            let busy = inAgentArea && plan.paths.contains { Self.wasUsedRecently($0, within: agentIdleInterval) }
+            if busy { kept.append(KeptPlan(paths: plan.paths, displayName: plan.displayName, reason: .recentWorktreeBuild)) }
+            return busy
         }
         // Um workspace compartilha o target entre todos os membros.
         var unique: [String: TargetPlan] = [:]
@@ -256,7 +310,11 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                 unique[canonical] = plan
             }
         }
-        return unique.values.sorted { $0.path < $1.path }
+        // Um workspace com vários membros aparece uma vez também entre os guardados.
+        var keptUnique: [String: KeptPlan] = [:]
+        for plan in kept where keptUnique[plan.paths[0]] == nil { keptUnique[plan.paths[0]] = plan }
+        return Discovery(plans: unique.values.sorted { $0.path < $1.path },
+                         kept: keptUnique.values.sorted { $0.paths[0] < $1.paths[0] })
     }
 
     /// Identifica o workspace pelo repositório e pela posição dentro dele, igual
@@ -298,6 +356,11 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// Pastas `build/<2 hex>/<14 hex>` do Cargo que nenhum workspace conhecido usa
     /// e sem build há `interval`. O prazo cobre projetos fora da raiz varrida.
     static func orphanBuildDirectories(cargoHome: String, known: Set<String>, idleFor interval: TimeInterval) -> [String] {
+        unclaimedBuildDirectories(cargoHome: cargoHome, known: known).filter { !wasUsedRecently($0, within: interval) }
+    }
+
+    /// Pastas `build/<2 hex>/<14 hex>` do Cargo que nenhum workspace conhecido usa.
+    static func unclaimedBuildDirectories(cargoHome: String, known: Set<String>) -> [String] {
         func isHash(_ path: String, length: Int) -> Bool {
             let name = (path as NSString).lastPathComponent
             return name.count == length && name.allSatisfy(\.isHexDigit)
@@ -308,7 +371,6 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             .filter { path in
                 isHash(path, length: 14) && isCargoTargetDirectory(path)
                     && !known.contains(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
-                    && !wasUsedRecently(path, within: interval)
             }
     }
 
@@ -368,10 +430,24 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         }.sorted()
     }
 
-    /// `path` está numa worktree de agente dentro de um projeto (`root/…/.claude/…`)?
+    /// `path` está numa worktree dentro de `root`: de agente (`root/…/.claude/…`)
+    /// ou qualquer checkout cujo `.git` é um arquivo (`git worktree add`), como
+    /// `.wt-<nome>` ou `<repo>-worktrees/<nome>`.
     static func isInsideWorktreeContainer(_ path: String, under root: String) -> Bool {
         guard ScanResult.containsPath(path, in: root) else { return false }
-        return path.dropFirst(root.count).split(separator: "/").contains { worktreeContainers.contains(String($0)) }
+        var current = root
+        for component in path.dropFirst(root.count).split(separator: "/") {
+            if worktreeContainers.contains(String(component)) { return true }
+            current = (current as NSString).appendingPathComponent(String(component))
+            if isGitWorktree(current) { return true }
+        }
+        return false
+    }
+
+    /// Checkout criado por `git worktree add`: o `.git` dele é um arquivo
+    /// `gitdir: …`, não uma pasta.
+    static func isGitWorktree(_ directory: String) -> Bool {
+        isRegularFile(URL(fileURLWithPath: directory).appendingPathComponent(".git"))
     }
 
     /// Houve build no target há menos de `interval`? Olha só as pastas que o
@@ -381,7 +457,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         lastUse(path) >= Date().addingTimeInterval(-interval)
     }
 
-    private static func lastUse(_ path: String) -> Date {
+    static func lastUse(_ path: String) -> Date {
         func modified(_ candidate: String) -> Date {
             (try? FileManager.default.attributesOfItem(atPath: candidate))?[.modificationDate] as? Date ?? .distantPast
         }
@@ -467,7 +543,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         logger.log("Iniciando escaneamento de targets Rust", level: .info)
         progress?(String(localized: "Scanning Rust projects…"))
 
-        let candidates = await findTargets(progress: progress)
+        let (candidates, kept) = await findTargets(progress: progress, measuringKept: true)
         let available = candidates.filter { !isBuildInProgress($0.plan) }
         let pathSizes = Dictionary(available.flatMap(\.pathSizes), uniquingKeysWith: max)
         let totalSize = pathSizes.values.reduce(Int64(0), +)
@@ -494,13 +570,16 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             level: .info
         )
 
-        return ScanResult(
+        var result = ScanResult(
             category: category,
             estimatedSize: totalSize,
             itemCount: candidates.count,
             items: items,
             pathSizes: pathSizes
         )
+        result.keptSize = kept.reduce(Int64(0)) { $0 + $1.size }
+        result.keptItems = kept.map { Self.keptDescription($0.plan, size: fileHelper.formatBytes($0.size)) }
+        return result
     }
 
     func clean() async -> CleaningResult {
@@ -511,7 +590,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
 
         logger.log("Iniciando limpeza de targets Rust", level: .info)
 
-        let candidates = await findTargets(progress: nil)
+        let candidates = await findTargets(progress: nil).candidates
         let mounts = candidates.isEmpty ? [:] : await dockerMountPoints()
 
         for candidate in candidates {
@@ -585,6 +664,20 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             executionTime: Date().timeIntervalSince(startTime),
             success: errors.isEmpty
         )
+    }
+
+    /// Linha da dica da categoria para um cache guardado.
+    static func keptDescription(_ plan: KeptPlan, size: String) -> String {
+        let name = plan.displayName
+        switch plan.reason {
+        case .worktreeSource:
+            return String(localized: "\(name) (\(size)) — source of the compiled dependencies for new worktrees")
+        case .recentWorktreeBuild:
+            return String(localized: "\(name) (\(size)) — worktree built in the last hour")
+        case let .unclaimedRecent(lastBuild):
+            let when = lastBuild.formatted(.relative(presentation: .named))
+            return String(localized: "\(name) (\(size)) — no project found, last build \(when); cleaned after 14 days without a build")
+        }
     }
 
     /// Fixa os dois diretórios de saída no alvo medido. Uma configuração de
