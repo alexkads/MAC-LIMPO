@@ -587,6 +587,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#cargo-build-cache-cargobuild" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cargo build cache (~/.cargo/build)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#rust-workspaces" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -848,6 +859,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#cargo-build-cache-cargobuild" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cargo build cache (~/.cargo/build)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#rust-workspaces" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -889,7 +911,7 @@
 
 
 <h1 id="cleaning-categories">Cleaning categories<a class="headerlink" href="#cleaning-categories" title="Permanent link">&para;</a></h1>
-<p>MAC-LIMPO ships <strong>47 cleaning categories</strong>. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or <em>Clean All</em>), after a confirmation.</p>
+<p>MAC-LIMPO ships <strong>48 cleaning categories</strong>. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or <em>Clean All</em>), after a confirmation.</p>
 <div class="admonition tip">
 <p class="admonition-title">Aggressive mode</p>
 <p>Some categories hold back large caches that are expensive to rebuild (local AI models, all unused Docker images, old simulator runtimes, Time Machine local snapshots). Turn on <strong>Aggressive cleaning</strong> in the popover settings to include them.</p>
@@ -934,6 +956,10 @@
 <tr>
 <td><strong>Bun Cache</strong></td>
 <td>Clear Bun's global install cache</td>
+</tr>
+<tr>
+<td><strong>Cargo Build Cache</strong></td>
+<td>Cargo's shared build cache in <code>~/.cargo/build</code>, rebuilt on the next build (permanent removal)</td>
 </tr>
 <tr>
 <td><strong>Cargo/Rust</strong></td>
@@ -997,7 +1023,7 @@
 </tr>
 <tr>
 <td><strong>Rust Targets</strong></td>
-<td>Clean Rust workspace outputs with cargo clean (permanent removal)</td>
+<td>Clean Rust project <code>target/</code> folders with cargo clean (permanent removal)</td>
 </tr>
 <tr>
 <td><strong>Terminal Logs</strong></td>
@@ -1138,7 +1164,17 @@ extracts again on its own: <code>registry/cache</code>, <code>registry/index</co
 cargo-audit and cargo-deny). Registry dependencies don't recompile after that —
 their fingerprint is the version, not the file dates. Installed tools (<code>bin/</code>),
 <code>config.toml</code>, <code>credentials.toml</code>, <code>env</code> and <code>tools/</code> are never touched. The
-workspaces' <code>build-dir</code> (<code>~/.cargo/build/&lt;hash&gt;</code>) belongs to Rust Targets, below.</p>
+workspaces' <code>build-dir</code> (<code>~/.cargo/build/&lt;hash&gt;</code>) is its own category, below.</p>
+<h3 id="cargo-build-cache-cargobuild">Cargo build cache (<code>~/.cargo/build</code>)<a class="headerlink" href="#cargo-build-cache-cargobuild" title="Permanent link">&para;</a></h3>
+<p>With Cargo's <code>build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"</code>
+(Cargo 1.91+), compiled dependencies, incremental data and build scripts of every
+Rust project live in <code>~/.cargo/build/&lt;2 hex&gt;/&lt;14 hex&gt;</code> — one folder per workspace
+and per worktree, often the largest folder on the disk. Cargo Build Cache measures
+every one of them and deletes them for good (in the Trash they wouldn't free any
+space); each project compiles its dependencies again on its next build. A folder
+with a Cargo build running (its lock is held) or built in the last hour is kept —
+between two builds the lock is free and a session may be compiling there — and is
+listed with the reason in the row's tooltip, outside the total.</p>
 <h3 id="rust-workspaces">Rust workspaces<a class="headerlink" href="#rust-workspaces" title="Permanent link">&para;</a></h3>
 <p>Rust Targets discovers <code>Cargo.toml</code> files recursively under <code>~/Projects</code>, including
 Tauri applications, workspace members and agent worktrees kept in hidden folders
@@ -1154,10 +1190,10 @@ project-local Cargo configuration applies. Shared workspace output is counted
 once. All nonempty caches are eligible; the former 50 MB cutoff is removed.
 Active builds are listed as skipped and excluded from the reclaimable estimate.</p>
 <p>What Rust Targets finds but keeps is not hidden: the row shows "X GB kept" and its
-tooltip lists each folder with the reason — the most recent cache of a repository
-with worktrees (new worktrees copy their compiled dependencies from it), a worktree
-built in the last hour, or a <code>~/.cargo/build/&lt;hash&gt;</code> folder with no project found
-that had a build in the last 14 days. Kept folders are not counted in the total.</p>
+tooltip lists each folder with the reason (a worktree built in the last hour). Kept
+folders are not counted in the total. A project's <code>build-dir</code> in <code>~/.cargo/build</code>
+belongs to Cargo Build Cache, but a build running there still keeps its <code>target/</code>
+out of the cleanup.</p>
 <p>For validated outputs, cleanup runs <code>cargo clean --offline</code>, pinned to the measured
 output path. It removes build artifacts permanently; sources, manifests, lockfiles,
 and Cargo configuration are preserved. The confirmation explains this. Cache tags
