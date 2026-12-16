@@ -1,24 +1,26 @@
 {
-  "version": "1.3.34",
-  "date": "2026-12-12",
+  "version": "1.3.35",
+  "date": "2026-12-16",
   "important": false,
-  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.34",
+  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.35",
   "notes": {
     "en": {
-      "title": "Freeze reports for the menu bar popover",
+      "title": "More Rust space: the whole Cargo cache and orphaned build folders",
       "changes": [
-        "If the app freezes for more than 2 seconds, it saves a report of what it was doing to ~/Library/Logs/MAC-LIMPO.",
-        "macOS keeps no freeze report for menu bar apps; this one makes the occasional popover freeze fixable."
+        "Cargo/Rust now also cleans extracted crate sources (~/.cargo/registry/src) and RustSec databases; installed tools and config are never touched.",
+        "Rust Targets treats a project's target/ and its Cargo build-dir (~/.cargo/build) as one item, cleaned with a single cargo clean.",
+        "Build folders in ~/.cargo/build whose project no longer exists are cleaned after 14 days without a build."
       ],
-      "why": "The popover sometimes froze and had to be force-quit, leaving no trace of the cause."
+      "why": "With Cargo's new build-dir, most of the weight of Rust builds moved to ~/.cargo, where MAC-LIMPO only saw part of it."
     },
     "pt-BR": {
-      "title": "Relatório de travamento do popover",
+      "title": "Mais espaço do Rust: o cache inteiro do Cargo e as pastas de build órfãs",
       "changes": [
-        "Se o app travar por mais de 2 segundos, ele grava um relatório do que estava fazendo em ~/Library/Logs/MAC-LIMPO.",
-        "O macOS não guarda relatório de travamento de app da barra de menus; com este, o congelamento ocasional do popover pode ser corrigido."
+        "Cargo/Rust passa a limpar também as fontes extraídas dos crates (~/.cargo/registry/src) e as bases do RustSec; ferramentas instaladas e configuração nunca saem.",
+        "Rust Targets trata o target/ do projeto e o build-dir do Cargo (~/.cargo/build) como um item só, limpo com um único cargo clean.",
+        "Pastas de ~/.cargo/build cujo projeto não existe mais são limpas depois de 14 dias sem build."
       ],
-      "why": "O popover às vezes congelava e precisava ser encerrado à força, sem deixar rastro da causa."
+      "why": "Com o novo build-dir do Cargo, quase todo o peso dos builds de Rust foi para o ~/.cargo, que o MAC-LIMPO só enxergava em parte."
     }
   }
 }
