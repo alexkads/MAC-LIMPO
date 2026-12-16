@@ -1142,7 +1142,8 @@ workspaces' <code>build-dir</code> (<code>~/.cargo/build/&lt;hash&gt;</code>) be
 <h3 id="rust-workspaces">Rust workspaces<a class="headerlink" href="#rust-workspaces" title="Permanent link">&para;</a></h3>
 <p>Rust Targets discovers <code>Cargo.toml</code> files recursively under <code>~/Projects</code>, including
 Tauri applications, workspace members and agent worktrees kept in hidden folders
-(<code>.claude/worktrees</code>, <code>.codex/worktrees</code>, <code>.worktrees</code>). It also finds Cargo output
+(<code>.claude/worktrees</code>, <code>.codex/worktrees</code>, <code>.worktrees</code>) and Git worktrees in any
+hidden folder (a checkout whose <code>.git</code> is a file, such as <code>.wt-feature</code>). It also finds Cargo output
 folders by their fingerprint (<code>.rustc_info.json</code> plus Cargo's <code>CACHEDIR.TAG</code>) up to
 five levels inside hidden home folders (installer caches, <code>~/.codex/worktrees/…</code>) and
 in Claude Code scratchpads under <code>/tmp/claude-&lt;uid&gt;</code>. Outputs in agent worktrees and
@@ -1152,6 +1153,11 @@ using them. It asks <code>cargo metadata --no-deps
 project-local Cargo configuration applies. Shared workspace output is counted
 once. All nonempty caches are eligible; the former 50 MB cutoff is removed.
 Active builds are listed as skipped and excluded from the reclaimable estimate.</p>
+<p>What Rust Targets finds but keeps is not hidden: the row shows "X GB kept" and its
+tooltip lists each folder with the reason — the most recent cache of a repository
+with worktrees (new worktrees copy their compiled dependencies from it), a worktree
+built in the last hour, or a <code>~/.cargo/build/&lt;hash&gt;</code> folder with no project found
+that had a build in the last 14 days. Kept folders are not counted in the total.</p>
 <p>For validated outputs, cleanup runs <code>cargo clean --offline</code>, pinned to the measured
 output path. It removes build artifacts permanently; sources, manifests, lockfiles,
 and Cargo configuration are preserved. The confirmation explains this. Cache tags
