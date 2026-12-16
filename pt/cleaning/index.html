@@ -576,6 +576,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#cargo-home-cargo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cargo home (~/.cargo)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#rust-workspaces" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -819,6 +830,17 @@
     <span class="md-ellipsis">
       
         Project build safeguards
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cargo-home-cargo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cargo home (~/.cargo)
       
     </span>
   </a>
@@ -1109,6 +1131,14 @@ covered by System Data and a dedicated cleaner is counted once. Individual cards
 still show what that category covers. Docker and other tool-reported amounts
 without filesystem paths remain estimates; hard links and APFS clones can also
 make the actual free-space change differ.</p>
+<h3 id="cargo-home-cargo">Cargo home (<code>~/.cargo</code>)<a class="headerlink" href="#cargo-home-cargo" title="Permanent link">&para;</a></h3>
+<p>Cargo/Rust moves to the Trash everything in <code>~/.cargo</code> that Cargo downloads or
+extracts again on its own: <code>registry/cache</code>, <code>registry/index</code>, <code>registry/src</code>
+(extracted crate sources), <code>git</code> and <code>advisory-dbs</code> (RustSec clones used by
+cargo-audit and cargo-deny). Registry dependencies don't recompile after that —
+their fingerprint is the version, not the file dates. Installed tools (<code>bin/</code>),
+<code>config.toml</code>, <code>credentials.toml</code>, <code>env</code> and <code>tools/</code> are never touched. The
+workspaces' <code>build-dir</code> (<code>~/.cargo/build/&lt;hash&gt;</code>) belongs to Rust Targets, below.</p>
 <h3 id="rust-workspaces">Rust workspaces<a class="headerlink" href="#rust-workspaces" title="Permanent link">&para;</a></h3>
 <p>Rust Targets discovers <code>Cargo.toml</code> files recursively under <code>~/Projects</code>, including
 Tauri applications, workspace members and agent worktrees kept in hidden folders
