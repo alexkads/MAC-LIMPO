@@ -90,6 +90,22 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         self != .trash
     }
 
+    /// Como a limpeza remove os arquivos: para o Lixo (dá para restaurar e o
+    /// espaço só volta ao esvaziar) ou de vez. Segue o que cada service faz —
+    /// os que herdam de `PathBasedCleaningService` mandam para o Lixo
+    /// (`CleaningCategoryRemovalTests` confere).
+    var removal: RemovalMethod {
+        switch self {
+        case .docker, .devPackages, .logs, .appCache, .xcodeCache, .iosSimulators, .trash,
+             .spotifyCache, .adobeCache, .mailAttachments, .messagesAttachments, .androidSDK,
+             .messagingApps, .homebrew, .systemData, .varFolders, .creativeApps, .rustTargets,
+             .cargoBuildCache:
+            .permanent
+        default:
+            .trash
+        }
+    }
+
     /// Nome na interface, traduzido. O rawValue fica como identidade estável
     /// (id do ForEach, logs) e não deve aparecer na tela.
     var displayName: String {
@@ -410,6 +426,14 @@ extension CleaningCategory {
         }
         return body
     }
+}
+
+/// Para onde vai o que uma categoria limpa.
+enum RemovalMethod {
+    /// Vai para o Lixo: dá para restaurar; o espaço volta ao esvaziar.
+    case trash
+    /// Sai de vez (apagado, `cargo clean`, comandos das ferramentas).
+    case permanent
 }
 
 enum CleaningGroup: String, CaseIterable, Identifiable {

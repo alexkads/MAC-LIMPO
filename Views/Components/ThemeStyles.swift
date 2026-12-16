@@ -123,3 +123,31 @@ struct GlassContentSurface: ViewModifier {
             }
     }
 }
+
+extension View {
+    /// Aplica o "chrome" de superfície (card) conforme o tema. No Classic reproduz
+    /// o visual original; nos temas neon usa preenchimento translúcido, borda e glow.
+    @ViewBuilder
+    func themedSurface(_ palette: ThemePalette, cornerRadius: CGFloat = 16, hovered: Bool = false) -> some View {
+        if palette.isGlass {
+            // Conteúdo, não controle: sem vidro (o popover já é vidro), sem sombra.
+            modifier(GlassContentSurface(cornerRadius: cornerRadius))
+        } else if palette.glow {
+            background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(palette.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .stroke(palette.surfaceStroke, lineWidth: palette.surfaceStrokeWidth)
+            )
+            .shadow(color: palette.glowColor.opacity(hovered ? 0.55 : 0.28), radius: hovered ? 16 : 10)
+        } else {
+            background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(palette.surface)
+                    .shadow(color: .black.opacity(hovered ? 0.15 : 0.08), radius: hovered ? 12 : 8, y: hovered ? 6 : 4)
+            )
+        }
+    }
+}
