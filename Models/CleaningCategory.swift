@@ -41,6 +41,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     case appLeftovers = "App Leftovers"
     case development = "Project Builds"
     case rustTargets = "Rust Targets"
+    case cargoBuildCache = "Cargo Build Cache"
 
     // Novos serviços
     case pnpm = "pnpm Store"
@@ -71,7 +72,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
             .development
         case .systemData, .tempFiles, .logs, .trash, .varFolders, .appLeftovers:
             .system
-        case .development, .rustTargets:
+        case .development, .rustTargets, .cargoBuildCache:
             .development
         case .appCache, .browserCache, .adobeCache, .downloads, .creativeApps, .notionCache, .googleCache:
             .apps
@@ -124,6 +125,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .appLeftovers: String(localized: "App Leftovers")
         case .development: String(localized: "Project Builds")
         case .rustTargets: String(localized: "Rust Targets")
+        case .cargoBuildCache: String(localized: "Cargo Build Cache")
         case .pnpm: String(localized: "pnpm Store")
         case .goCache: String(localized: "Go Cache")
         case .devApiTools: String(localized: "API Tools")
@@ -158,6 +160,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .playwright: "theatermasks.fill"
         case .cargo: "shippingbox"
         case .rustTargets: "cube.transparent"
+        case .cargoBuildCache: "square.stack.3d.down.right.fill"
         case .homebrew: "mug.fill"
         case .terminalLogs: "terminal.fill"
         case .tempFiles: "doc.fill"
@@ -210,6 +213,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .playwright: Color(hex: "2EAD33")
         case .cargo: Color(hex: "FF6B35")
         case .rustTargets: Color(hex: "CE422B")
+        case .cargoBuildCache: Color(hex: "A72145") // Rust, tom mais escuro
         case .homebrew: Color(hex: "FBB040")
         case .terminalLogs: Color(hex: "00C9A7")
         case .tempFiles: Color(hex: "9C27B0")
@@ -322,7 +326,9 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .development:
             String(localized: "Clean Node, Next.js, .NET, and Swift project build artifacts")
         case .rustTargets:
-            String(localized: "Clean Rust workspace build artifacts with cargo clean")
+            String(localized: "Clean Rust project target/ folders with cargo clean")
+        case .cargoBuildCache:
+            String(localized: "Cargo's shared build cache in ~/.cargo/build, rebuilt on the next build")
         case .pnpm:
             String(localized: "Clean pnpm package store and dlx/metadata caches")
         case .goCache:
@@ -383,6 +389,9 @@ extension CleaningCategory {
         }
         if categories.contains(.rustTargets) {
             body += "\n\n" + String(localized: "Rust projects use cargo clean: build artifacts are permanently deleted and rebuilt on the next build.")
+        }
+        if categories.contains(.cargoBuildCache) {
+            body += "\n\n" + String(localized: "The Cargo build cache is permanently deleted: each Rust project compiles its dependencies again on its next build.")
         }
         if aggressiveMode {
             body += "\n\n" + String(

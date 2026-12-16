@@ -115,6 +115,7 @@ let package = Package(
                 "Services/AppLeftoversCleaningService.swift",
                 "Services/ProjectCleaningService.swift",
                 "Services/RustTargetsCleaningService.swift",
+                "Services/CargoBuildCacheCleaningService.swift",
                 // Novos serviços: pnpm, Go, API Tools, Notion, Cypress
                 "Services/PnpmCleaningService.swift",
                 "Services/GoCleaningService.swift",

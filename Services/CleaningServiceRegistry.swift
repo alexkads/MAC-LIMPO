@@ -43,6 +43,7 @@ final class CleaningServiceRegistry: @unchecked Sendable {
             .appLeftovers: AppLeftoversCleaningService(),
             .development: ProjectCleaningService(),
             .rustTargets: RustTargetsCleaningService(),
+            .cargoBuildCache: CargoBuildCacheCleaningService(),
             .pnpm: PnpmCleaningService(),
             .goCache: GoCleaningService(),
             .devApiTools: DevApiToolsCleaningService(),
