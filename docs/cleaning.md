@@ -1,6 +1,6 @@
 # Cleaning categories
 
-MAC-LIMPO ships **47 cleaning categories**. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or *Clean All*), after a confirmation.
+MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or *Clean All*), after a confirmation.
 
 !!! tip "Aggressive mode"
     Some categories hold back large caches that are expensive to rebuild (local AI models, all unused Docker images, old simulator runtimes, Time Machine local snapshots). Turn on **Aggressive cleaning** in the popover settings to include them.
@@ -17,6 +17,7 @@ MAC-LIMPO ships **47 cleaning categories**. Each one is scanned first — the po
 | **API Tools** | Clean Postman, Insomnia, Bruno caches and logs |
 | **Azure Tools** | Remove downloaded Azure Functions Core Tools versions |
 | **Bun Cache** | Clear Bun's global install cache |
+| **Cargo Build Cache** | Cargo's shared build cache in `~/.cargo/build`, rebuilt on the next build (permanent removal) |
 | **Cargo/Rust** | Clean Rust/Cargo build cache and registry |
 | **Cypress** | Clean Cypress test data and browser binary cache |
 | **Dev Packages** | Clear npm, pip, brew, and cargo caches |
@@ -32,7 +33,7 @@ MAC-LIMPO ships **47 cleaning categories**. Each one is scanned first — the po
 | **pnpm Store** | Clean pnpm package store and dlx/metadata caches |
 | **Project Builds** | Clean node_modules, Next.js output, .NET bin/obj, and Swift build products |
 | **pub Cache** | Clear downloaded Dart/Flutter pub packages (re-fetched on pub get) |
-| **Rust Targets** | Clean Rust workspace outputs with cargo clean (permanent removal) |
+| **Rust Targets** | Clean Rust project `target/` folders with cargo clean (permanent removal) |
 | **Terminal Logs** | Remove old terminal log files |
 | **Xcode Cache** | Clean DerivedData, device support, and build caches (keeps Archives) |
 | **Zed Cache** | Remove Zed's downloaded runtimes, language servers, and logs |
@@ -98,7 +99,19 @@ extracts again on its own: `registry/cache`, `registry/index`, `registry/src`
 cargo-audit and cargo-deny). Registry dependencies don't recompile after that —
 their fingerprint is the version, not the file dates. Installed tools (`bin/`),
 `config.toml`, `credentials.toml`, `env` and `tools/` are never touched. The
-workspaces' `build-dir` (`~/.cargo/build/<hash>`) belongs to Rust Targets, below.
+workspaces' `build-dir` (`~/.cargo/build/<hash>`) is its own category, below.
+
+### Cargo build cache (`~/.cargo/build`)
+
+With Cargo's `build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"`
+(Cargo 1.91+), compiled dependencies, incremental data and build scripts of every
+Rust project live in `~/.cargo/build/<2 hex>/<14 hex>` — one folder per workspace
+and per worktree, often the largest folder on the disk. Cargo Build Cache measures
+every one of them and deletes them for good (in the Trash they wouldn't free any
+space); each project compiles its dependencies again on its next build. A folder
+with a Cargo build running (its lock is held) or built in the last hour is kept —
+between two builds the lock is free and a session may be compiling there — and is
+listed with the reason in the row's tooltip, outside the total.
 
 ### Rust workspaces
 
@@ -117,10 +130,10 @@ once. All nonempty caches are eligible; the former 50 MB cutoff is removed.
 Active builds are listed as skipped and excluded from the reclaimable estimate.
 
 What Rust Targets finds but keeps is not hidden: the row shows "X GB kept" and its
-tooltip lists each folder with the reason — the most recent cache of a repository
-with worktrees (new worktrees copy their compiled dependencies from it), a worktree
-built in the last hour, or a `~/.cargo/build/<hash>` folder with no project found
-that had a build in the last 14 days. Kept folders are not counted in the total.
+tooltip lists each folder with the reason (a worktree built in the last hour). Kept
+folders are not counted in the total. A project's `build-dir` in `~/.cargo/build`
+belongs to Cargo Build Cache, but a build running there still keeps its `target/`
+out of the cleanup.
 
 For validated outputs, cleanup runs `cargo clean --offline`, pinned to the measured
 output path. It removes build artifacts permanently; sources, manifests, lockfiles,

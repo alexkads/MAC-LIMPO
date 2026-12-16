@@ -161,24 +161,6 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         for item in inside + [path] { try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: item) }
     }
 
-    /// Worktree apagada sem `cargo clean`: a pasta do hash fica para sempre.
-    func testOrphanBuildDirectoriesAreFoundOnlyWhenUnknownAndIdle() throws {
-        let home = try makeHome()
-        for path in ["build/aa/00000000000001", "build/aa/00000000000002", "build/bb/00000000000003", "build/xyz/00000000000004"] {
-            try makeFolder(path, in: home, tag: cargoTag, rustcInfo: true)
-        }
-        try makeFolder("build/aa/00000000000005", in: home)
-        let build = home.path + "/build"
-        for path in ["/aa/00000000000001", "/aa/00000000000002", "/xyz/00000000000004", "/aa/00000000000005"] {
-            try age(build + path, days: 20)
-        }
-        let known = URL(fileURLWithPath: build + "/aa/00000000000002").resolvingSymlinksInPath().path
-
-        let found = RustTargetsCleaningService.orphanBuildDirectories(cargoHome: home.path, known: [known], idleFor: 14 * 24 * 3600)
-
-        XCTAssertEqual(found, [build + "/aa/00000000000001"], "in use, recent, not a hash or not a Cargo cache")
-    }
-
     /// `git worktree add` numa pasta oculta (`RecordarFotos/.wt-vlb-projetor-63`):
     /// sem varrê-la, o build-dir dela ficava sem dono e sumia por 14 dias.
     func testHiddenGitWorktreesAreDiscoveredAndTreatedAsWorktrees() throws {
@@ -203,24 +185,6 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         XCTAssertFalse(RustTargetsCleaningService.isInsideWorktreeContainer(canonical + "/app/target", under: canonical))
     }
 
-    /// O que fica de fora aparece com o motivo, em vez de sumir da lista.
-    func testRecentUnclaimedBuildDirectoryIsReportedAsKept() throws {
-        let cargoHome = try makeHome()
-        let projects = try makeHome()
-        try makeFolder("build/aa/00000000000001", in: cargoHome, tag: cargoTag, rustcInfo: true)
-        try makeFolder("build/bb/00000000000002", in: cargoHome, tag: cargoTag, rustcInfo: true)
-        try age(cargoHome.path + "/build/bb/00000000000002", days: 20)
-        let service = RustTargetsCleaningService(useTrash: false, projectRoot: projects.path, home: projects.path,
-                                                 agentTempRoot: projects.path + "/none",
-                                                 cargoEnvironment: ["CARGO_HOME": cargoHome.path])
-
-        let discovery = service.discover()
-
-        XCTAssertEqual(discovery.plans.map(\.path), [cargoHome.path + "/build/bb/00000000000002"])
-        XCTAssertEqual(discovery.kept.map(\.paths), [[cargoHome.path + "/build/aa/00000000000001"]])
-        guard case .unclaimedRecent = discovery.kept.first?.reason else { return XCTFail("motivo errado") }
-    }
-
     func testKeptItemsShowInTheHelpTextWithALimit() {
         var result = ScanResult(category: .rustTargets, estimatedSize: 10, itemCount: 1, items: [])
         XCTAssertNil(result.keptSummary)
@@ -234,33 +198,6 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         XCTAssertFalse(help.contains("• item 13"))
         XCTAssertTrue(help.contains("2"), "resume os que não couberam")
         XCTAssertEqual(result.estimatedSize, 10, "o que fica de fora não entra no total")
-    }
-
-    func testMainCheckoutAndWorktreeAreTheSameWorkspace() throws {
-        let home = try makeHome()
-        for path in ["repo/.git/worktrees/feat", "repo/backend", "feat/backend", "alone/.git", "loose"] { try makeFolder(path, in: home) }
-        try Data("gitdir: \(home.path)/repo/.git/worktrees/feat\n".utf8).write(to: home.appendingPathComponent("feat/.git"))
-        let key = { RustTargetsCleaningService.sharedWorkspace(of: home.path + "/" + $0) }
-
-        XCTAssertNotNil(key("repo/backend"))
-        XCTAssertEqual(key("repo/backend"), key("feat/backend"))
-        XCTAssertNotEqual(key("repo"), key("repo/backend"))
-        XCTAssertNil(key("alone"), "without worktrees there is nothing to copy to")
-        XCTAssertNil(key("loose"))
-    }
-
-    func testOnlyTheNewestRecentCacheOfEachWorkspaceIsKept() throws {
-        let home = try makeHome()
-        let ages: [(name: String, days: Double, key: String?)] = [
-            ("main", 5, "a"), ("feat", 1, "a"), ("stale", 20, "b"), ("single", 0, nil)
-        ]
-        let plans = try ages.map { item -> RustTargetsCleaningService.TargetPlan in
-            try makeFolder(item.name + "/debug/deps", in: home)
-            try age(home.path + "/" + item.name, days: item.days)
-            return .init(path: home.path + "/" + item.name, displayName: item.name, manifestPath: nil, workingDirectory: nil,
-                         sharedWorkspace: item.key)
-        }
-        XCTAssertEqual(RustTargetsCleaningService.worktreeSources(among: plans, usedWithin: 14 * 24 * 3600), [home.path + "/feat"])
     }
 
     /// `cargo check` recente segura só o `.cargo-build-lock`.
@@ -369,7 +306,9 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
     /// o peso fica em `$CARGO_HOME/build/<hash>` e o `target/` só tem os produtos
     /// finais. As duas pastas são um item só, travado por um build em qualquer
     /// uma delas, e um `cargo clean` limpa as duas.
-    func testGlobalBuildDirIsCleanedTogetherWithTarget() async throws {
+    /// O `~/.cargo/build/<hash>` é da categoria Cargo Build Cache: aqui só o
+    /// `target/`, mas um build lá ainda deixa o workspace ocupado.
+    func testGlobalBuildDirIsLeftToCargoBuildCacheButStillLocks() async throws {
         let cargoHome = try makeHome()
         try write("config.toml", "[build]\nbuild-dir = \"{cargo-cache-home}/build/{workspace-path-hash}\"\n", in: cargoHome)
         let root = try makeHome().appendingPathComponent("app")
@@ -383,17 +322,17 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         XCTAssertEqual(built.exitCode, 0, built.error)
 
         let plans = service.discoverTargetDirectories()
-        XCTAssertEqual(plans.count, 1, "target/ and build-dir are one workspace")
+        XCTAssertEqual(plans.count, 1)
         let plan = try XCTUnwrap(plans.first)
         let cargoBuild = cargoHome.appendingPathComponent("build").resolvingSymlinksInPath().path
         XCTAssertEqual(plan.path, root.appendingPathComponent("target").resolvingSymlinksInPath().path)
-        let buildPath = try XCTUnwrap(plan.buildPath, "build-dir must be part of the plan")
+        XCTAssertNil(plan.buildPath, "the build-dir belongs to Cargo Build Cache")
+        let buildPath = try XCTUnwrap(plan.lockOnlyPaths.first, "its lock still counts")
         XCTAssertTrue(ScanResult.containsPath(buildPath, in: cargoBuild), buildPath)
         XCTAssertTrue(plan.usesCargoClean)
 
         let scan = await service.scan(progress: nil)
-        XCTAssertEqual(Set(scan.pathSizes.keys), Set([plan.path, buildPath]))
-        XCTAssertGreaterThan(scan.pathSizes[buildPath] ?? 0, 0, "the heavy part lives in build-dir")
+        XCTAssertEqual(Set(scan.pathSizes.keys), Set([plan.path]))
 
         // `cargo check` com build-dir trava só o lock do build-dir.
         let buildLock = URL(fileURLWithPath: buildPath).appendingPathComponent("debug/.cargo-build-lock")
@@ -412,7 +351,7 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         XCTAssertTrue(cleaned.success, cleaned.errors.joined(separator: "\n"))
         XCTAssertEqual(cleaned.filesRemoved, 1, "one cleanup for the workspace")
         XCTAssertFalse(FileManager.default.fileExists(atPath: plan.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: buildPath), "cargo clean removes the build-dir too")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: buildPath), "the build-dir is left to Cargo Build Cache")
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("crates/one/src/main.rs").path))
     }
 

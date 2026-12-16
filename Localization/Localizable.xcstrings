@@ -28,7 +28,57 @@
         }
       }
     },
+    "%@ (%@) — a Cargo build is running" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — a Cargo build is running"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — build do Cargo em andamento"
+          }
+        }
+      }
+    },
+    "%@ (%@) — built %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — built %3$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — build %3$@"
+          }
+        }
+      }
+    },
+    "%@ (%@) — no project found, built %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — no project found, built %3$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — nenhum projeto encontrado, build %3$@"
+          }
+        }
+      }
+    },
     "%@ (%@) — no project found, last build %@; cleaned after 14 days without a build" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -45,6 +95,7 @@
       }
     },
     "%@ (%@) — source of the compiled dependencies for new worktrees" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -568,6 +619,26 @@
         }
       }
     },
+    "Cargo Build Cache" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache de Build do Cargo"
+          }
+        }
+      }
+    },
+    "Cargo's shared build cache in ~/.cargo/build, rebuilt on the next build" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache de build compartilhado do Cargo em ~/.cargo/build, refeito no próximo build"
+          }
+        }
+      }
+    },
     "Cargo/Rust" : {
       "localizations" : {
         "pt-BR" : {
@@ -778,7 +849,18 @@
         }
       }
     },
+    "Clean Rust project target/ folders with cargo clean" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpa as pastas target/ dos projetos Rust com cargo clean"
+          }
+        }
+      }
+    },
     "Clean Rust workspace build artifacts with cargo clean" : {
+      "extractionState" : "stale",
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
@@ -1170,6 +1252,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível ler %@."
+          }
+        }
+      }
+    },
+    "Could not remove %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível remover %@"
           }
         }
       }
@@ -3001,6 +3093,17 @@
         }
       }
     },
+    "Rust target/ folders and ~/.cargo/build, with cargo clean" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastas target/ do Rust e ~/.cargo/build, com cargo clean"
+          }
+        }
+      }
+    },
     "Same place as always: click this icon in the menu bar to scan your Mac and free up space." : {
       "localizations" : {
         "pt-BR" : {
@@ -3117,6 +3220,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escaneando a Adobe: %@"
+          }
+        }
+      }
+    },
+    "Scanning Cargo build cache…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando o cache de build do Cargo…"
           }
         }
       }
@@ -3437,6 +3550,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logs do Terminal"
+          }
+        }
+      }
+    },
+    "The Cargo build cache is permanently deleted: each Rust project compiles its dependencies again on its next build." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O cache de build do Cargo é apagado de vez: cada projeto Rust compila as dependências de novo no próximo build."
           }
         }
       }
