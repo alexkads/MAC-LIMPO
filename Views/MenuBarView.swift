@@ -592,6 +592,9 @@ struct MenuBarView: View {
                                                         isScanning: viewModel.isScanning[category] ?? false,
                                                         scanningStatus: viewModel.scanningStatus[category],
                                                         isCleaning: viewModel.cleaningCategories.contains(category),
+                                                        keptSummary: viewModel.scanResults[category]?.keptSummary,
+                                                        helpText: viewModel.scanResults[category]?
+                                                            .helpText(description: category.description),
                                                         action: {
                                                             viewModel.cleanCategory(category)
                                                         }

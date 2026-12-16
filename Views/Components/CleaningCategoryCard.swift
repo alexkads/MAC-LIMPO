@@ -8,6 +8,10 @@ struct CleaningCategoryCard: View {
     /// Limpeza desta categoria em andamento: mostra spinner no card e desativa
     /// o clique — os demais cards continuam clicáveis (limpezas simultâneas).
     var isCleaning = false
+    /// "75 GB kept": o que a categoria achou e deixa de fora (fora do total).
+    var keptSummary: String?
+    /// Dica do card; padrão = descrição da categoria.
+    var helpText: String?
     let action: () -> Void
 
     @ObservedObject private var themeManager = ThemeManager.shared
@@ -53,6 +57,12 @@ struct CleaningCategoryCard: View {
                         .font(.system(size: 12))
                         .foregroundColor(palette.secondaryText)
                         .lineLimit(1)
+                    if let keptSummary {
+                        Label(keptSummary, systemImage: "info.circle")
+                            .font(.system(size: 11))
+                            .foregroundColor(palette.secondaryText)
+                            .lineLimit(1)
+                    }
                 }
 
                 Spacer()
@@ -114,6 +124,7 @@ struct CleaningCategoryCard: View {
         }
         .buttonStyle(PlainButtonStyle())
         .disabled(isCleaning)
+        .help(helpText ?? category.description)
         .onHover { hovering in
             withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7)) {
                 isHovered = hovering

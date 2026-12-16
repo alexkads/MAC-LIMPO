@@ -171,7 +171,8 @@ struct NativeMenuBarContent: View {
     private func categoryRow(_ category: CleaningCategory) -> some View {
         let isCleaning = viewModel.cleaningCategories.contains(category)
         let isScanning = viewModel.isScanning[category] ?? false
-        let size = viewModel.scanResults[category]?.formattedSize ?? "…"
+        let result = viewModel.scanResults[category]
+        let size = result?.formattedSize ?? "…"
         return Button {
             viewModel.cleanCategory(category)
         } label: {
@@ -187,6 +188,14 @@ struct NativeMenuBarContent: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    // O que a categoria achou e guarda (ex. o `~/.cargo/build` de
+                    // uma worktree em uso): detalhes na dica.
+                    if let kept = result?.keptSummary {
+                        Label(kept, systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
                 if isCleaning || isScanning {
@@ -202,7 +211,7 @@ struct NativeMenuBarContent: View {
         }
         .buttonStyle(.plain)
         .disabled(isCleaning)
-        .help(category.description)
+        .help(result?.helpText(description: category.description) ?? category.description)
         .accessibilityLabel(
             "\(category.displayName), \(isCleaning ? String(localized: "cleaning") : isScanning ? String(localized: "scanning") : size)"
         )
