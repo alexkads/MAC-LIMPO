@@ -1,13 +1,25 @@
 import Foundation
 
-/// Limpa cache de registry, index e git do Cargo/Rust, além de toolchains
-/// rustup fixadas em versão (`1.92.0-…`) que já foram superadas.
+/// Limpa os caches regeneráveis do `~/.cargo` (registry, fontes extraídas, git e
+/// bases de advisories), além de toolchains rustup fixadas em versão (`1.92.0-…`)
+/// que já foram superadas.
+///
+/// Fica de fora do `~/.cargo`: `bin/` (ferramentas instaladas com `cargo install`),
+/// `config.toml`, `credentials.toml`, `env` e `tools/`, que não se regeneram, e
+/// `build/` (o `build-dir` dos workspaces), que é da categoria Rust Targets — lá
+/// cada pasta é limpa com `cargo clean`, junto do `target/` do mesmo workspace.
 final class CargoCleaningService: PathBasedCleaningService, @unchecked Sendable {
     init() {
         super.init(category: .cargo, targets: [
             CleanTarget("~/.cargo/registry/cache"),
             CleanTarget("~/.cargo/registry/index"),
+            // Fontes dos crates extraídas dos `.crate`: o Cargo extrai de novo no
+            // próximo build. Dependências do registry não recompilam por isso (a
+            // impressão digital delas é a versão, não a data dos arquivos).
+            CleanTarget("~/.cargo/registry/src", label: "Cargo registry sources"),
             CleanTarget("~/.cargo/git"),
+            // Clones do RustSec que cargo-audit/cargo-deny baixam de novo.
+            CleanTarget("~/.cargo/advisory-dbs", label: "Cargo advisory databases"),
             // Downloads parciais/temporários do rustup
             CleanTarget("~/.rustup/downloads", label: "rustup downloads", strategy: .removeContents),
             CleanTarget("~/.rustup/tmp", label: "rustup tmp", strategy: .removeContents)

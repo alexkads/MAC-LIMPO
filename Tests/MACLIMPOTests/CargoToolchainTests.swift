@@ -5,6 +5,20 @@ import XCTest
 final class CargoToolchainTests: XCTestCase {
     private let triple = "aarch64-apple-darwin"
 
+    // MARK: - Alvos do ~/.cargo
+
+    func testCoversRegenerableCargoHomeFolders() {
+        let paths = Set(CargoCleaningService().targets.map(\.path))
+        for regenerable in ["registry/cache", "registry/index", "registry/src", "git", "advisory-dbs"] {
+            XCTAssertTrue(paths.contains("~/.cargo/\(regenerable)"), regenerable)
+        }
+        // Ferramentas instaladas, configuração, credenciais e o build-dir (Rust Targets) ficam.
+        for kept in ["bin", "config.toml", "credentials.toml", "env", "tools", "build", "registry", ""] {
+            let path = kept.isEmpty ? "~/.cargo" : "~/.cargo/\(kept)"
+            XCTAssertFalse(paths.contains(path), path)
+        }
+    }
+
     // MARK: - Parsing
 
     func testParsesPinnedVersions() {

@@ -90,6 +90,16 @@ still show what that category covers. Docker and other tool-reported amounts
 without filesystem paths remain estimates; hard links and APFS clones can also
 make the actual free-space change differ.
 
+### Cargo home (`~/.cargo`)
+
+Cargo/Rust moves to the Trash everything in `~/.cargo` that Cargo downloads or
+extracts again on its own: `registry/cache`, `registry/index`, `registry/src`
+(extracted crate sources), `git` and `advisory-dbs` (RustSec clones used by
+cargo-audit and cargo-deny). Registry dependencies don't recompile after that —
+their fingerprint is the version, not the file dates. Installed tools (`bin/`),
+`config.toml`, `credentials.toml`, `env` and `tools/` are never touched. The
+workspaces' `build-dir` (`~/.cargo/build/<hash>`) belongs to Rust Targets, below.
+
 ### Rust workspaces
 
 Rust Targets discovers `Cargo.toml` files recursively under `~/Projects`, including
