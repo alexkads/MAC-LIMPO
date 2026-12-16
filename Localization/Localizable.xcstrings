@@ -60,57 +60,6 @@
         }
       }
     },
-    "%@ (%@) — no project found, built %@" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ (%2$@) — no project found, built %3$@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ (%2$@) — nenhum projeto encontrado, build %3$@"
-          }
-        }
-      }
-    },
-    "%@ (%@) — no project found, last build %@; cleaned after 14 days without a build" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ (%2$@) — no project found, last build %3$@; cleaned after 14 days without a build"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ (%2$@) — nenhum projeto encontrado, último build %3$@; entra na limpeza após 14 dias sem build"
-          }
-        }
-      }
-    },
-    "%@ (%@) — source of the compiled dependencies for new worktrees" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ (%2$@) — source of the compiled dependencies for new worktrees"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ (%2$@) — fonte das dependências compiladas para worktrees novas"
-          }
-        }
-      }
-    },
     "%@ (%@) — worktree built in the last hour" : {
       "localizations" : {
         "en" : {
@@ -147,6 +96,26 @@
         }
       }
     },
+    "%@ from this cleanup can still be restored. The space only comes back when the Trash is emptied." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ desta limpeza ainda dá para restaurar. O espaço só volta quando o Lixo for esvaziado."
+          }
+        }
+      }
+    },
+    "%@ goes to the Trash: the space comes back when you empty it." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ vai para o Lixo: o espaço volta quando você esvaziar."
+          }
+        }
+      }
+    },
     "%@ in %@ files" : {
       "localizations" : {
         "en" : {
@@ -159,6 +128,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ em %2$@ arquivos"
+          }
+        }
+      }
+    },
+    "%@ is %@ of what you can free." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ is %2$@ of what you can free."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ é %2$@ do que dá para liberar."
+          }
+        }
+      }
+    },
+    "%@ is in the Trash" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está no Lixo"
           }
         }
       }
@@ -205,16 +200,6 @@
         }
       }
     },
-    "%@ theme" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tema %@"
-          }
-        }
-      }
-    },
     "%@ used · %@ free of %@" : {
       "localizations" : {
         "en" : {
@@ -227,22 +212,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ usados · %2$@ livres de %3$@"
-          }
-        }
-      }
-    },
-    "%@, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@, %2$@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@, %2$@"
           }
         }
       }
@@ -279,6 +248,22 @@
         }
       }
     },
+    "%@: ^[%lld items](inflect: true) stayed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: ^[%2$lld items](inflect: true) stayed"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: ^[%2$lld itens](inflect: true) ficaram"
+          }
+        }
+      }
+    },
     "%lld" : {
       "localizations" : {
         "pt-BR" : {
@@ -289,12 +274,50 @@
         }
       }
     },
-    "%lld%%" : {
+    "%lld of %lld" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld%%"
+            "value" : "%1$lld de %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld categories done · you can close the popover, the cleanup goes on" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld categories done · you can close the popover, the cleanup goes on"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld de %2$lld categorias prontas · pode fechar o popover, a limpeza continua"
+          }
+        }
+      }
+    },
+    "%lld of %lld selected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld selected"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld de %2$lld marcadas"
           }
         }
       }
@@ -429,22 +452,42 @@
         }
       }
     },
+    "All" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tudo"
+          }
+        }
+      }
+    },
+    "All containers are stopped and removed, along with all images and volumes — databases included." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos os contêineres são parados e apagados, com todas as imagens e volumes — inclusive bancos de dados."
+          }
+        }
+      }
+    },
+    "Allow" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir"
+          }
+        }
+      }
+    },
     "Also clears large regenerable caches (Chrome AI models, all unused Docker images)" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Também limpa caches grandes que se regeneram (modelos de IA do Chrome, todas as imagens Docker sem uso)"
-          }
-        }
-      }
-    },
-    "Analyze" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Analisar"
           }
         }
       }
@@ -479,12 +522,12 @@
         }
       }
     },
-    "Apple Intelligence" : {
+    "Appearance" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apple Intelligence"
+            "value" : "Aparência"
           }
         }
       }
@@ -529,6 +572,16 @@
         }
       }
     },
+    "Ask Apple Intelligence for a recommendation" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedir uma recomendação à Apple Intelligence"
+          }
+        }
+      }
+    },
     "Attachments in Mail database preserved" : {
       "localizations" : {
         "pt-BR" : {
@@ -555,6 +608,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ferramentas do Azure"
+          }
+        }
+      }
+    },
+    "Back" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voltar"
           }
         }
       }
@@ -609,6 +672,56 @@
         }
       }
     },
+    "By category" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por categoria"
+          }
+        }
+      }
+    },
+    "Can be restored from the Trash. The space only comes back when it's emptied." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dá para restaurar pelo Lixo. O espaço só volta quando ele for esvaziado."
+          }
+        }
+      }
+    },
+    "Can clean · %lld" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pode limpar · %lld"
+          }
+        }
+      }
+    },
+    "Can free" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pode liberar"
+          }
+        }
+      }
+    },
+    "Can't be restored. Caches and builds are recreated when the apps and projects need them." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não dá para restaurar. Caches e builds são refeitos quando os apps e projetos precisarem."
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "pt-BR" : {
@@ -649,12 +762,52 @@
         }
       }
     },
-    "Check for Updates…" : {
+    "Categories" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Procurar Atualizações…"
+            "value" : "Categorias"
+          }
+        }
+      }
+    },
+    "Check Now" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procurar agora"
+          }
+        }
+      }
+    },
+    "Check again" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificar de novo"
+          }
+        }
+      }
+    },
+    "Checked %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificado %@"
+          }
+        }
+      }
+    },
+    "Checking" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando"
           }
         }
       }
@@ -675,6 +828,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verificando caminhos do Xcode…"
+          }
+        }
+      }
+    },
+    "Checking…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando…"
+          }
+        }
+      }
+    },
+    "Checks every hour and installs in the background" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procura a cada hora e instala em segundo plano"
           }
         }
       }
@@ -709,32 +882,12 @@
         }
       }
     },
-    "Clean" : {
+    "Clean %@" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpar"
-          }
-        }
-      }
-    },
-    "Clean %@?" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpar %@?"
-          }
-        }
-      }
-    },
-    "Clean %lld categories?" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpar %lld categorias?"
+            "value" : "Limpar %@"
           }
         }
       }
@@ -745,16 +898,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpa caches temporários em /var/folders (Chrome, Metal, clang)"
-          }
-        }
-      }
-    },
-    "Clean All" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpar Tudo"
           }
         }
       }
@@ -859,17 +1002,6 @@
         }
       }
     },
-    "Clean Rust workspace build artifacts with cargo clean" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpa artefatos de build dos workspaces Rust com cargo clean"
-          }
-        }
-      }
-    },
     "Clean Rust/Cargo build cache and registry" : {
       "localizations" : {
         "pt-BR" : {
@@ -920,6 +1052,16 @@
         }
       }
     },
+    "Clean only this" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpar só esta"
+          }
+        }
+      }
+    },
     "Clean pnpm package store and dlx/metadata caches" : {
       "localizations" : {
         "pt-BR" : {
@@ -950,62 +1092,22 @@
         }
       }
     },
-    "Cleaning %@" : {
+    "Cleaning" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpando %@"
+            "value" : "Limpando"
           }
         }
       }
     },
-    "Cleaning %lld categories…" : {
+    "Cleaning finished: %@ freed" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpando %lld categorias…"
-          }
-        }
-      }
-    },
-    "Cleaning Complete" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpeza Concluída"
-          }
-        }
-      }
-    },
-    "Cleaning Complete!" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpeza Concluída!"
-          }
-        }
-      }
-    },
-    "Cleaning Failed" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A Limpeza Falhou"
-          }
-        }
-      }
-    },
-    "Cleaning Finished with Errors" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpeza Concluída com Erros"
+            "value" : "Limpeza concluída: %@ liberados"
           }
         }
       }
@@ -1020,28 +1122,18 @@
         }
       }
     },
-    "Cleaning… %lld/%lld categories" : {
+    "Cleaning… %lld of %lld" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Cleaning… %1$lld/%2$lld categories"
+            "value" : "Cleaning… %1$lld of %2$lld"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpando… %1$lld/%2$lld categorias"
-          }
-        }
-      }
-    },
-    "Cleans %@" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpa %@"
+            "value" : "Limpando… %1$lld de %2$lld"
           }
         }
       }
@@ -1196,6 +1288,16 @@
         }
       }
     },
+    "Collapsed" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recolhido"
+          }
+        }
+      }
+    },
     "Communication" : {
       "localizations" : {
         "pt-BR" : {
@@ -1346,6 +1448,26 @@
         }
       }
     },
+    "Deleted for good" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sai de vez"
+          }
+        }
+      }
+    },
+    "Deleting…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagando…"
+          }
+        }
+      }
+    },
     "Dev Packages" : {
       "localizations" : {
         "pt-BR" : {
@@ -1396,12 +1518,18 @@
         }
       }
     },
-    "Disk used" : {
+    "Disk: %@ used, %@ can be freed, %@ free" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disk: %1$@ used, %2$@ can be freed, %3$@ free"
+          }
+        },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disco usado"
+            "value" : "Disco: %1$@ usados, %2$@ liberáveis, %3$@ livres"
           }
         }
       }
@@ -1426,6 +1554,16 @@
         }
       }
     },
+    "Docker full cleanup is on" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A limpeza completa do Docker está ligada"
+          }
+        }
+      }
+    },
     "Documents" : {
       "localizations" : {
         "pt-BR" : {
@@ -1436,12 +1574,12 @@
         }
       }
     },
-    "Don't ask again this session" : {
+    "Don't review again until the app quits" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não perguntar de novo nesta sessão"
+            "value" : "Não revisar de novo até fechar o app"
           }
         }
       }
@@ -1452,6 +1590,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
+          }
+        }
+      }
+    },
+    "Done with ^[%lld errors](inflect: true)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronto com ^[%lld erros](inflect: true)"
           }
         }
       }
@@ -1496,6 +1644,16 @@
         }
       }
     },
+    "Empty Trash · %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esvaziar o Lixo · %@"
+          }
+        }
+      }
+    },
     "Empty the Trash for good (not part of Clean All)" : {
       "localizations" : {
         "pt-BR" : {
@@ -1516,12 +1674,12 @@
         }
       }
     },
-    "Errors:" : {
+    "Expanded" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erros:"
+            "value" : "Aberto"
           }
         }
       }
@@ -1858,22 +2016,22 @@
         }
       }
     },
-    "Files Removed" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arquivos Removidos"
-          }
-        }
-      }
-    },
     "Files without an extension" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arquivos sem extensão"
+          }
+        }
+      }
+    },
+    "Filter by group" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtrar por grupo"
           }
         }
       }
@@ -1888,12 +2046,22 @@
         }
       }
     },
-    "Free" : {
+    "Found so far" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Livre"
+            "value" : "Achado até agora"
+          }
+        }
+      }
+    },
+    "Free %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Livre %@"
           }
         }
       }
@@ -1938,12 +2106,12 @@
         }
       }
     },
-    "Generate a private, on-device storage recommendation." : {
+    "General" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gere uma recomendação de armazenamento privada, feita no próprio Mac."
+            "value" : "Geral"
           }
         }
       }
@@ -1958,12 +2126,12 @@
         }
       }
     },
-    "Generating recommendation" : {
+    "Give Full Disk Access to measure it" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gerando recomendação"
+            "value" : "Dê Acesso Total ao Disco para medir"
           }
         }
       }
@@ -1974,6 +2142,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cache do Go"
+          }
+        }
+      }
+    },
+    "Goes to the Trash" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vai para o Lixo"
           }
         }
       }
@@ -2014,16 +2192,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ocultar Novidades"
-          }
-        }
-      }
-    },
-    "Hide progress" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ocultar progresso"
           }
         }
       }
@@ -2078,6 +2246,26 @@
         }
       }
     },
+    "In the Trash" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Lixo"
+          }
+        }
+      }
+    },
+    "In use now · %lld" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em uso agora · %lld"
+          }
+        }
+      }
+    },
     "Inspecting Docker…" : {
       "localizations" : {
         "pt-BR" : {
@@ -2114,6 +2302,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ela entra na próxima vez que o MAC-LIMPO abrir — ou reabra agora."
+          }
+        }
+      }
+    },
+    "Kept on purpose · comes back on its own when it's free" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado de propósito · volta sozinho quando parar de ser usado"
           }
         }
       }
@@ -2214,16 +2412,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Procurando versão nova…"
-          }
-        }
-      }
-    },
-    "MAC-LIMPO" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MAC-LIMPO"
           }
         }
       }
@@ -2410,17 +2598,6 @@
         }
       }
     },
-    "Measuring %@…" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Medindo %@…"
-          }
-        }
-      }
-    },
     "Measuring %lld paths…" : {
       "localizations" : {
         "pt-BR" : {
@@ -2447,6 +2624,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Medindo tudo no Docker…"
+          }
+        }
+      }
+    },
+    "Measuring now · %lld" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medindo agora · %lld"
           }
         }
       }
@@ -2551,6 +2738,16 @@
         }
       }
     },
+    "Moving to the Trash…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movendo para o Lixo…"
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "pt-BR" : {
@@ -2571,6 +2768,16 @@
         }
       }
     },
+    "Needs permission · %lld" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precisa de permissão · %lld"
+          }
+        }
+      }
+    },
     "No .NET SDK %@ left to uninstall workloads %@" : {
       "localizations" : {
         "en" : {
@@ -2583,16 +2790,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não sobrou nenhum SDK %1$@ do .NET para desinstalar os workloads %2$@"
-          }
-        }
-      }
-    },
-    "No categories found" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nenhuma categoria encontrada"
           }
         }
       }
@@ -2623,6 +2820,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Versões do Node"
+          }
+        }
+      }
+    },
+    "Nothing measured yet" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada medido ainda"
+          }
+        }
+      }
+    },
+    "Nothing to clean right now" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada a limpar agora"
+          }
+        }
+      }
+    },
+    "Nothing to clean · ^[%lld categories](inflect: true)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada a limpar · ^[%lld categorias](inflect: true)"
           }
         }
       }
@@ -2843,6 +3070,16 @@
         }
       }
     },
+    "Queued" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na fila"
+          }
+        }
+      }
+    },
     "Quick Look" : {
       "localizations" : {
         "pt-BR" : {
@@ -2889,26 +3126,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pronto"
-          }
-        }
-      }
-    },
-    "Refresh" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Atualizar"
-          }
-        }
-      }
-    },
-    "Refresh scan" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanear de novo"
           }
         }
       }
@@ -3073,6 +3290,36 @@
         }
       }
     },
+    "Review and clean" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar e limpar"
+          }
+        }
+      }
+    },
+    "Review cleanup" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar limpeza"
+          }
+        }
+      }
+    },
+    "Review what's been measured" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar o que já foi medido"
+          }
+        }
+      }
+    },
     "Rust Targets" : {
       "localizations" : {
         "pt-BR" : {
@@ -3089,17 +3336,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Projetos Rust usam cargo clean: os artefatos de build são excluídos definitivamente e recriados na próxima compilação."
-          }
-        }
-      }
-    },
-    "Rust target/ folders and ~/.cargo/build, with cargo clean" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pastas target/ do Rust e ~/.cargo/build, com cargo clean"
           }
         }
       }
@@ -3274,12 +3510,12 @@
         }
       }
     },
-    "Search cleaning categories" : {
+    "Search categories or folders" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar categorias de limpeza"
+            "value" : "Buscar categoria ou pasta"
           }
         }
       }
@@ -3290,6 +3526,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Segurança"
+          }
+        }
+      }
+    },
+    "See" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver"
+          }
+        }
+      }
+    },
+    "Select something to clean" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marque algo para limpar"
+          }
+        }
+      }
+    },
+    "Selects or deselects this category" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marca ou desmarca esta categoria"
           }
         }
       }
@@ -3354,6 +3620,16 @@
         }
       }
     },
+    "Shows what's inside" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra o que tem dentro"
+          }
+        }
+      }
+    },
     "Size" : {
       "localizations" : {
         "pt-BR" : {
@@ -3400,16 +3676,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Código-Fonte"
-          }
-        }
-      }
-    },
-    "Space Freed" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espaço Liberado"
           }
         }
       }
@@ -3464,16 +3730,6 @@
         }
       }
     },
-    "Storage" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Armazenamento"
-          }
-        }
-      }
-    },
     "System" : {
       "localizations" : {
         "pt-BR" : {
@@ -3500,16 +3756,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sistema e Não Contabilizado: %@"
-          }
-        }
-      }
-    },
-    "System Cleaner" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpeza do Sistema"
           }
         }
       }
@@ -3570,6 +3816,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O Lixo não é esvaziado — esvazie depois para recuperar esse espaço."
+          }
+        }
+      }
+    },
+    "The first check takes about a minute. You can review what's already been measured." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A primeira verificação leva cerca de 1 minuto. Você pode revisar o que já foi medido."
+          }
+        }
+      }
+    },
+    "The icon stays in the menu bar; nothing opens in front of you." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O ícone fica na barra de menus; nada abre na sua frente."
           }
         }
       }
@@ -3690,26 +3956,6 @@
         }
       }
     },
-    "Time Taken" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tempo Gasto"
-          }
-        }
-      }
-    },
-    "Total" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Total"
-          }
-        }
-      }
-    },
     "Trash Bin" : {
       "localizations" : {
         "pt-BR" : {
@@ -3726,16 +3972,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tentar de Novo"
-          }
-        }
-      }
-    },
-    "Try another search term" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tente outro termo de busca"
           }
         }
       }
@@ -3770,6 +4006,16 @@
         }
       }
     },
+    "Updates" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atualizações"
+          }
+        }
+      }
+    },
     "Updating to version %@ in the background — %@" : {
       "localizations" : {
         "en" : {
@@ -3786,12 +4032,12 @@
         }
       }
     },
-    "Used" : {
+    "Used %@" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usado"
+            "value" : "Usado %@"
           }
         }
       }
@@ -3892,6 +4138,16 @@
         }
       }
     },
+    "Will free" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vai liberar"
+          }
+        }
+      }
+    },
     "Xcode Cache" : {
       "localizations" : {
         "pt-BR" : {
@@ -3962,6 +4218,88 @@
         }
       }
     },
+    "^[%lld categories](inflect: true)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "^[%lld categorias](inflect: true)"
+          }
+        }
+      }
+    },
+    "^[%lld categories](inflect: true) match “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "^[%1$lld categories](inflect: true) match “%2$@”"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "^[%1$lld categorias](inflect: true) com “%2$@”"
+          }
+        }
+      }
+    },
+    "^[%lld files](inflect: true) · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "^[%1$lld files](inflect: true) · %2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "^[%1$lld arquivos](inflect: true) · %2$@"
+          }
+        }
+      }
+    },
+    "^[%lld folders](inflect: true)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "^[%lld pastas](inflect: true)"
+          }
+        }
+      }
+    },
+    "^[%lld items](inflect: true) stayed" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "^[%lld itens](inflect: true) ficaram"
+          }
+        }
+      }
+    },
+    "^[%lld more categories](inflect: true) in line" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "^[mais %lld categorias](inflect: true) na fila"
+          }
+        }
+      }
+    },
+    "and ^[%lld more](inflect: true)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "e mais %lld"
+          }
+        }
+      }
+    },
     "brew autoremove failed: %@" : {
       "localizations" : {
         "pt-BR" : {
@@ -3992,12 +4330,12 @@
         }
       }
     },
-    "cleaning" : {
+    "cleaned · the disk has %@ free" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "limpando"
+            "value" : "limpos · o disco tem %@ livres"
           }
         }
       }
@@ -4022,12 +4360,42 @@
         }
       }
     },
+    "in ^[%lld categories](inflect: true)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "em ^[%lld categorias](inflect: true)"
+          }
+        }
+      }
+    },
+    "largest first" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maior primeiro"
+          }
+        }
+      }
+    },
     "npm cache clean failed: %@" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "npm cache clean falhou: %@"
+          }
+        }
+      }
+    },
+    "of %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "de %@"
           }
         }
       }
@@ -4048,26 +4416,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cache do pub"
-          }
-        }
-      }
-    },
-    "scanning" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "escaneando"
-          }
-        }
-      }
-    },
-    "used" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "usado"
           }
         }
       }

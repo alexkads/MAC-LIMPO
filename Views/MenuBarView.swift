@@ -1,40 +1,72 @@
 import AppKit
 import SwiftUI
 
-/// Pedido de confirmação de limpeza mostrado inline no popover.
-struct ConfirmationRequest: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-    let onConfirm: () -> Void
+/// Telas do popover. A navegação é uma pilha rasa: tudo volta ao Início.
+enum PopoverScreen: Equatable {
+    case home
+    case review
+    case cleaning
+    case result
+    case settings
+}
+
+/// Uma limpeza em andamento ou terminada: o que entrou, o que já acabou e
+/// quanto cada categoria devia liberar quando ela começou.
+struct CleaningRun {
+    let categories: [CleaningCategory]
+    let estimates: [CleaningCategory: Int64]
+    let started: Date
+    var running: Set<CleaningCategory> = []
+    var results: [CleaningCategory: CleaningResult] = [:]
+    var finished: Date?
+
+    var isFinished: Bool { finished != nil }
+    var estimatedTotal: Int64 { estimates.values.reduce(0, +) }
+    var freed: Int64 { results.values.reduce(0) { $0 + $1.bytesRemoved } }
+    var filesRemoved: Int { results.values.reduce(0) { $0 + $1.filesRemoved } }
+    /// O que foi para o Lixo nesta limpeza: só volta como espaço livre ao esvaziar.
+    var movedToTrash: Int64 {
+        results.values.filter { $0.category.removal == .trash }.reduce(0) { $0 + $1.bytesRemoved }
+    }
+
+    var duration: TimeInterval {
+        (finished ?? Date()).timeIntervalSince(started)
+    }
+
+    /// Categorias com erro, na ordem em que entraram.
+    var failures: [CleaningResult] {
+        categories.compactMap { results[$0] }.filter { !$0.errors.isEmpty }
+    }
 }
 
 @MainActor
 class MenuBarViewModel: ObservableObject {
     @Published var scanResults: [CleaningCategory: ScanResult] = [:]
     @Published var isScanning: [CleaningCategory: Bool] = [:]
-    /// Categorias com limpeza em andamento. Limpezas individuais rodam em
-    /// paralelo (cada card mostra o próprio spinner) — o overlay modal ficou
-    /// só para o "Clean All".
-    @Published var cleaningCategories: Set<CleaningCategory> = []
-    @Published var cleaningProgress: Double = 0
-    @Published var currentOperation = ""
-    @Published var showProgress = false
-    @Published var showResults = false
+    @Published var scanningStatus: [CleaningCategory: String] = [:]
+    /// Quando a última verificação completa terminou ("Verificado há 2 min").
+    @Published var lastScanFinished: Date?
 
-    /// Pedido de confirmação exibido inline (dentro do popover), no lugar do antigo
-    /// `NSAlert` — que roubava o foco e fechava o popover. `nil` = nada pendente.
-    @Published var confirmationRequest: ConfirmationRequest?
-    @Published var lastResult: CleaningResult?
-    @Published var currentCleaningCategory: CleaningCategory?
+    @Published var screen: PopoverScreen = .home
+
+    /// Revisão: as categorias oferecidas e as marcadas.
+    @Published var reviewCandidates: [CleaningCategory] = []
+    @Published var reviewSelection: Set<CleaningCategory> = []
+    /// "Não revisar de novo até fechar o app" (nunca vale para o Lixo nem para
+    /// a limpeza total do Docker).
+    @Published var skipReview = false
+
+    @Published var run: CleaningRun?
+    /// A limpeza terminou com o popover em outra tela: o Início avisa.
+    @Published var hasUnseenResult = false
 
     @Published var totalDiskSpace: Int64 = 0
     @Published var usedDiskSpace: Int64 = 0
+    @Published var hasFullDiskAccess = PermissionsHelper.hasFullDiskAccess()
 
-    /// Quando o usuário marca "não perguntar de novo", pulamos a confirmação nesta sessão.
-    private var skipCleaningConfirmation = false
+    var freeDiskSpace: Int64 { max(0, totalDiskSpace - usedDiskSpace) }
 
-    /// Atualiza automaticamente apenas o card de Storage de hora em hora.
+    /// Atualiza automaticamente apenas o espaço em disco de hora em hora.
     private var diskStatsTimer: Timer?
 
     /// Shared registry used by the UI, App Intents and Apple Intelligence.
@@ -50,10 +82,9 @@ class MenuBarViewModel: ObservableObject {
         let helper = FileSystemHelper.shared
         totalDiskSpace = helper.totalDiskSpace()
         usedDiskSpace = totalDiskSpace - helper.availableDiskSpace()
+        hasFullDiskAccess = PermissionsHelper.hasFullDiskAccess()
     }
 
-    /// Agenda a atualização automática do card de Storage de hora em hora.
-    /// Só recalcula o espaço em disco — não dispara os scans das categorias.
     private func startDiskStatsTimer() {
         diskStatsTimer?.invalidate()
         let timer = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in
@@ -66,7 +97,70 @@ class MenuBarViewModel: ObservableObject {
         diskStatsTimer = timer
     }
 
-    @Published var scanningStatus: [CleaningCategory: String] = [:]
+    // MARK: - Listas do Início
+
+    /// Dados do Sistema sem Acesso Total ao Disco não dá para medir.
+    func needsPermission(_ category: CleaningCategory) -> Bool {
+        category == .systemData && !hasFullDiskAccess
+    }
+
+    func size(of category: CleaningCategory) -> Int64 {
+        scanResults[category]?.estimatedSize ?? 0
+    }
+
+    /// O que dá para limpar, do maior para o menor.
+    var cleanable: [CleaningCategory] {
+        services.keys
+            .filter { size(of: $0) > 0 && !needsPermission($0) }
+            .sorted { size(of: $0) == size(of: $1) ? $0.displayName < $1.displayName : size(of: $0) > size(of: $1) }
+    }
+
+    /// Medindo agora.
+    var measuring: [CleaningCategory] {
+        services.keys.filter { isScanning[$0] == true && scanResults[$0] == nil }.sortedForDisplay()
+    }
+
+    /// O que a categoria achou e guardou de propósito (build em andamento…).
+    var inUse: [CleaningCategory] {
+        services.keys
+            .filter { (scanResults[$0]?.keptSize ?? 0) > 0 }
+            .sorted { (scanResults[$0]?.keptSize ?? 0) > (scanResults[$1]?.keptSize ?? 0) }
+    }
+
+    var permissionNeeded: [CleaningCategory] {
+        services.keys.filter(needsPermission).sortedForDisplay()
+    }
+
+    /// Medidas, sem nada a limpar.
+    var empty: [CleaningCategory] {
+        services.keys
+            .filter { scanResults[$0] != nil && size(of: $0) == 0 && !needsPermission($0) }
+            .sortedForDisplay()
+    }
+
+    var scannedCount: Int {
+        services.keys.filter { scanResults[$0] != nil || needsPermission($0) }.count
+    }
+
+    /// Primeira verificação ainda em curso: o Início mostra o progresso.
+    var isFirstScan: Bool {
+        scannedCount < services.count
+    }
+
+    func total(of categories: some Sequence<CleaningCategory>) -> Int64 {
+        ScanResult.totalEstimatedSize(categories.compactMap { scanResults[$0] })
+    }
+
+    var cleanableTotal: Int64 {
+        total(of: cleanable)
+    }
+
+    func isInRun(_ category: CleaningCategory) -> Bool {
+        guard let run, !run.isFinished else { return false }
+        return run.categories.contains(category) && run.results[category] == nil
+    }
+
+    // MARK: - Verificação
 
     /// Evita que atualizações disparadas enquanto um scan ainda está em andamento
     /// criem outra árvore de Tasks. Isso era especialmente problemático nas
@@ -75,8 +169,7 @@ class MenuBarViewModel: ObservableObject {
     private var scanAllInProgress = false
     private var scanAllRequestedWhileRunning = false
     /// Categorias pedidas individualmente (ex.: ao fim de uma limpeza) enquanto o
-    /// scan completo rodava. Reescaneia só elas depois — antes, qualquer pedido
-    /// individual virava um scan completo de todas as categorias.
+    /// scan completo rodava. Reescaneia só elas depois.
     private var pendingCategoryScans: Set<CleaningCategory> = []
 
     /// Prazo por categoria. Um scan que não termina deixava `scanAllInProgress`
@@ -86,22 +179,19 @@ class MenuBarViewModel: ObservableObject {
     /// Scan mais lento que isto é registrado, para dar pista de qual categoria trava.
     private static let slowScanThreshold: TimeInterval = 60
 
-    /// Máximo de scans simultâneos, dimensionado pelos núcleos do Mac. Cada scan
-    /// mede tamanhos via `du` no pool do GCD (não trava o pool cooperativo), então
-    /// podemos usar todos os cores. Limitado a 8 para não saturar o I/O do disco.
+    /// Máximo de scans simultâneos, dimensionado pelos núcleos do Mac. Limitado a
+    /// 8 para não saturar o I/O do disco.
     private let maxConcurrentScans = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount))
 
     func scanAllCategories() {
-        // A UI pode chamar este método pelo botão de refresh, pela troca do modo
-        // agressivo ou depois de uma limpeza. Não sobreponha rodadas; basta
-        // garantir uma única atualização adicional ao terminar a atual.
         guard !scanAllInProgress else {
             scanAllRequestedWhileRunning = true
             return
         }
 
         scanAllInProgress = true
-        let categories = Array(services.keys)
+        // Do maior conhecido para o menor: a lista do Início se completa de cima.
+        let categories = services.keys.sorted { size(of: $0) > size(of: $1) }
         Task {
             await withTaskGroup(of: Void.self) { group in
                 var next = 0
@@ -110,7 +200,6 @@ class MenuBarViewModel: ObservableObject {
                     let category = categories[next]; next += 1
                     group.addTask { await self.performScan(category) }
                 }
-                // À medida que cada scan termina, inicia o próximo (janela deslizante).
                 while await group.next() != nil {
                     if next < categories.count {
                         let category = categories[next]; next += 1
@@ -122,6 +211,9 @@ class MenuBarViewModel: ObservableObject {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.scanAllInProgress = false
+                let first = self.lastScanFinished == nil
+                self.lastScanFinished = Date()
+                if first { self.openDevelopmentScreen() }
 
                 if self.scanAllRequestedWhileRunning {
                     self.scanAllRequestedWhileRunning = false
@@ -136,17 +228,16 @@ class MenuBarViewModel: ObservableObject {
         }
     }
 
+    func refresh() {
+        refreshDiskStats()
+        scanAllCategories()
+    }
+
     func scanCategory(_ category: CleaningCategory) {
-        // Um scan completo já inclui esta categoria. Se ele estiver rodando,
-        // adia só esta categoria em vez de iniciar uma segunda medição dos
-        // mesmos diretórios (ou de refazer o scan completo).
         guard !scanAllInProgress else {
             pendingCategoryScans.insert(category)
             return
         }
-
-        // Limpezas individuais reescaneiam a categoria ao terminar. Protege
-        // contra dois callbacks chegando antes de o primeiro marcar o estado.
         guard !(isScanning[category] ?? false) else { return }
         Task { await performScan(category) }
     }
@@ -175,7 +266,6 @@ class MenuBarViewModel: ObservableObject {
         }
 
         await MainActor.run {
-            // No prazo estourado mantém a última medição boa; sem ela, mostra zero.
             if let scanned {
                 scanResults[category] = scanned
             } else if scanResults[category] == nil {
@@ -188,183 +278,165 @@ class MenuBarViewModel: ObservableObject {
         }
     }
 
-    /// Prepara uma confirmação inline antes de limpar. Se o usuário já pediu para não
-    /// perguntar de novo nesta sessão, executa `onConfirm` direto. Caso contrário,
-    /// publica um `ConfirmationRequest` que a UI mostra dentro do próprio popover —
-    /// assim ele não fecha e o progresso segue visível ali mesmo.
-    private func requestConfirmation(_ categories: [CleaningCategory], onConfirm: @escaping () -> Void) {
-        // A limpeza total do Docker apaga bancos de dados: pergunta sempre.
-        let dockerWipe = CleaningOptions.shared.dockerFullCleanup && categories.contains(.docker)
-        if skipCleaningConfirmation, !dockerWipe {
-            onConfirm()
+    // MARK: - Revisão
+
+    /// "Revisar e limpar": tudo que dá para limpar, marcado como no antigo Clean
+    /// All (o Lixo vem desmarcado — esvaziar apaga de vez).
+    func reviewAll() {
+        review(cleanable, selected: Set(cleanable.filter(\.includedInCleanAll)))
+    }
+
+    /// "Limpar só esta".
+    func reviewOne(_ category: CleaningCategory) {
+        review([category], selected: [category])
+    }
+
+    private func review(_ candidates: [CleaningCategory], selected: Set<CleaningCategory>) {
+        guard run.map(\.isFinished) ?? true else {
+            screen = .cleaning
             return
         }
-
-        let totalSize = ScanResult.totalEstimatedSize(categories.compactMap { scanResults[$0] })
-        let title = categories.count == 1
-            ? String(localized: "Clean \(categories[0].displayName)?")
-            : String(localized: "Clean \(categories.count) categories?")
-        let body = CleaningCategory.confirmationMessage(
-            for: categories,
-            sizeText: FileSystemHelper.shared.formatBytes(totalSize),
-            aggressiveMode: CleaningOptions.shared.aggressiveMode,
-            dockerWipe: dockerWipe
-        )
-        confirmationRequest = ConfirmationRequest(title: title, message: body, onConfirm: onConfirm)
+        let dockerWipe = CleaningOptions.shared.dockerFullCleanup && selected.contains(.docker)
+        if skipReview, !dockerWipe, !selected.contains(.trash), !selected.isEmpty {
+            startCleaning(candidates.filter(selected.contains))
+            return
+        }
+        reviewCandidates = candidates
+        reviewSelection = selected
+        screen = .review
     }
 
-    /// Confirma a limpeza pendente. `dontAskAgain` equivale ao antigo botão de supressão.
-    func confirmPendingClean(dontAskAgain: Bool) {
-        if dontAskAgain { skipCleaningConfirmation = true }
-        let request = confirmationRequest
-        confirmationRequest = nil
-        request?.onConfirm()
-    }
-
-    func cancelPendingClean() {
-        confirmationRequest = nil
-    }
-
-    func cleanCategory(_ category: CleaningCategory) {
-        requestConfirmation([category]) { [weak self] in
-            guard let self else { return }
-            // Se for System Data, verifica permissões primeiro
-            if category == .systemData, !PermissionsHelper.hasFullDiskAccess() {
-                PermissionsHelper.requestFullDiskAccess {
-                    // Depois de pedir permissão (ou pular), continua limpeza
-                    self.performCleanCategory(category)
-                }
-                return
-            }
-            performCleanCategory(category)
+    func toggleReview(_ category: CleaningCategory) {
+        if reviewSelection.contains(category) {
+            reviewSelection.remove(category)
+        } else {
+            reviewSelection.insert(category)
         }
     }
 
-    /// Resultados das limpezas individuais em andamento. Quando a última
-    /// termina, viram um único ResultsView (combinado se houve mais de uma).
-    private var pendingResults: [CleaningResult] = []
-    private var concurrentCleanStart: Date?
-
-    private func performCleanCategory(_ category: CleaningCategory) {
-        guard let service = services[category] else { return }
-        // Segundo clique na mesma categoria enquanto ela limpa: ignora.
-        guard !cleaningCategories.contains(category) else { return }
-
-        if cleaningCategories.isEmpty {
-            concurrentCleanStart = Date()
-        }
-        cleaningCategories.insert(category)
-
-        Task {
-            let result = await service.clean()
-
-            await MainActor.run {
-                cleaningCategories.remove(category)
-                pendingResults.append(result)
-
-                // Re-escaneia a categoria limpa sem esperar as demais.
-                scanCategory(category)
-
-                // Só mostra resultados quando a última limpeza simultânea acabar.
-                guard cleaningCategories.isEmpty else { return }
-                let results = pendingResults
-                pendingResults = []
-                let duration = Date().timeIntervalSince(concurrentCleanStart ?? Date())
-                lastResult = results.count == 1
-                    ? results[0]
-                    : Self.combinedResult(results, fallbackCategory: category, executionTime: duration)
-                showResults = true
-                refreshDiskStats()
-            }
-        }
+    func confirmReview() {
+        let chosen = reviewCandidates.filter(reviewSelection.contains)
+        guard !chosen.isEmpty else { return }
+        startCleaning(chosen)
     }
 
-    /// Consolida vários CleaningResults num só (soma bytes/arquivos, junta erros).
-    /// Sucesso se nada falhou OU se, apesar de algum erro pontual, houve espaço
-    /// liberado — assim 18 GB limpos não viram "Failed" por um erro isolado.
-    private static func combinedResult(
-        _ results: [CleaningResult],
-        fallbackCategory: CleaningCategory,
-        executionTime: TimeInterval
-    ) -> CleaningResult {
-        let totalBytes = results.reduce(0) { $0 + $1.bytesRemoved }
-        let allErrors = results.flatMap(\.errors)
-        return CleaningResult(
-            category: results.first?.category ?? fallbackCategory,
-            bytesRemoved: totalBytes,
-            filesRemoved: results.reduce(0) { $0 + $1.filesRemoved },
-            errors: allErrors,
-            executionTime: executionTime,
-            success: allErrors.isEmpty || totalBytes > 0
-        )
-    }
+    // MARK: - Limpeza
 
     /// Máximo de limpezas simultâneas. Menor que o de scan: deletar é mais pesado
     /// de I/O e alguns services rodam comandos de sistema (Docker, purge).
     private let maxConcurrentCleans = min(4, max(2, ProcessInfo.processInfo.activeProcessorCount))
 
-    func cleanAll() {
-        requestConfirmation(services.keys.filter(\.includedInCleanAll)) { [weak self] in
-            self?.startCleanAll()
+    func startCleaning(_ categories: [CleaningCategory]) {
+        guard !categories.isEmpty, run.map(\.isFinished) ?? true else { return }
+        // Dados do Sistema pede Acesso Total ao Disco antes (ou segue sem ele).
+        if categories.contains(.systemData), !PermissionsHelper.hasFullDiskAccess() {
+            PermissionsHelper.requestFullDiskAccess { [weak self] in
+                self?.performRun(categories)
+            }
+            return
         }
+        performRun(categories)
     }
 
-    private func startCleanAll() {
-        // Exclui categorias que já estão sendo limpas individualmente agora —
-        // limpar o mesmo alvo duas vezes ao mesmo tempo só gera erros benignos.
-        let categories = services.keys
-            .filter { $0.includedInCleanAll && !cleaningCategories.contains($0) }
-            .sorted { $0.rawValue < $1.rawValue }
-        let total = categories.count
+    /// Tenta de novo uma categoria que deu erro (já foi revisada).
+    func retry(_ category: CleaningCategory) {
+        startCleaning([category])
+    }
+
+    private func performRun(_ categories: [CleaningCategory]) {
+        var estimates: [CleaningCategory: Int64] = [:]
+        for category in categories { estimates[category] = size(of: category) }
+        run = CleaningRun(categories: categories, estimates: estimates, started: Date())
+        hasUnseenResult = false
+        screen = .cleaning
 
         Task {
-            let startTime = Date()
-            await MainActor.run {
-                currentCleaningCategory = categories.first
-                showProgress = true
-                cleaningProgress = 0
-                currentOperation = String(localized: "Cleaning \(total) categories…")
-            }
-
-            // Limpa em paralelo com janela deslizante (respeita o teto de concorrência).
-            var results: [CleaningResult] = []
             await withTaskGroup(of: CleaningResult?.self) { group in
                 var next = 0
-                let seed = min(maxConcurrentCleans, total)
-                while next < seed {
+                while next < min(maxConcurrentCleans, categories.count) {
                     let category = categories[next]; next += 1
+                    run?.running.insert(category)
                     group.addTask { await self.services[category]?.clean() }
                 }
                 while let finished = await group.next() {
-                    if let finished { results.append(finished) }
-                    let done = results.count
-                    await MainActor.run {
-                        cleaningProgress = Double(done) / Double(total)
-                        currentOperation = String(localized: "Cleaning… \(done)/\(total) categories")
-                        if let finished { currentCleaningCategory = finished.category }
+                    if let finished {
+                        run?.running.remove(finished.category)
+                        run?.results[finished.category] = finished
+                        scanCategory(finished.category)
                     }
                     if next < categories.count {
                         let category = categories[next]; next += 1
+                        run?.running.insert(category)
                         group.addTask { await self.services[category]?.clean() }
                     }
                 }
             }
-
-            // Resultado combinado (ResultsView mostra total liberado/arquivos/tempo).
-            let combined = Self.combinedResult(
-                results,
-                fallbackCategory: categories.first ?? .trash,
-                executionTime: Date().timeIntervalSince(startTime)
-            )
-
-            await MainActor.run {
-                showProgress = false
-                lastResult = combined
-                showResults = true
-                refreshDiskStats()
-                scanAllCategories()
+            // Um service que sumiu do registro não devolve resultado.
+            for category in categories where run?.results[category] == nil {
+                run?.results[category] = CleaningResult(category: category)
             }
+            run?.running.removeAll()
+            run?.finished = Date()
+            refreshDiskStats()
+            scanCategory(.trash)
+            if screen == .cleaning {
+                screen = .result
+            } else {
+                hasUnseenResult = true
+            }
+            logger.log("Limpeza de \(categories.count) categorias: \(run?.freed ?? 0) bytes em \(Int(run?.duration ?? 0))s", level: .info)
         }
+    }
+
+    func showResult() {
+        hasUnseenResult = false
+        screen = run?.isFinished == true ? .result : .cleaning
+    }
+
+    func finishResult() {
+        hasUnseenResult = false
+        screen = .home
+    }
+
+    /// Desenvolvimento: `MACLIMPO_POPOVER_SCREEN=review|cleaning|result|settings`
+    /// abre a tela depois da primeira verificação, para os retratos. Em
+    /// `cleaning`/`result` a limpeza é de mentira (nada é apagado): monta o
+    /// estado com os tamanhos medidos.
+    private func openDevelopmentScreen() {
+        guard let name = ProcessInfo.processInfo.environment["MACLIMPO_POPOVER_SCREEN"] else { return }
+        let picked = Array(cleanable.prefix(6))
+        switch name {
+        case "review":
+            reviewAll()
+        case "settings":
+            screen = .settings
+        case "cleaning", "result":
+            var estimates: [CleaningCategory: Int64] = [:]
+            for category in picked { estimates[category] = size(of: category) }
+            var demo = CleaningRun(categories: picked, estimates: estimates, started: Date().addingTimeInterval(-18))
+            let done = name == "result" ? picked.count : picked.count / 2
+            for (index, category) in picked.prefix(done).enumerated() {
+                let errors = name == "result" && index == picked.count - 1
+                    ? ["~/Library/Caches/Google/Chrome/Default/Cache: Operation not permitted"] : []
+                demo.results[category] = CleaningResult(
+                    category: category, bytesRemoved: size(of: category) - (errors.isEmpty ? 0 : size(of: category) / 3),
+                    filesRemoved: 214, errors: errors, executionTime: 3
+                )
+            }
+            demo.running = Set(picked.dropFirst(done).prefix(2))
+            if name == "result" { demo.finished = Date() }
+            run = demo
+            screen = name == "result" ? .result : .cleaning
+        default:
+            break
+        }
+    }
+
+    /// Esvaziar o Lixo sempre passa pela revisão: apaga de vez.
+    func reviewEmptyTrash() {
+        reviewCandidates = [.trash]
+        reviewSelection = [.trash]
+        screen = .review
     }
 }
 
@@ -387,6 +459,17 @@ extension Sequence<CleaningCategory> {
     }
 }
 
+extension CleaningResult {
+    /// Duração da limpeza formatada conforme o idioma/região ("3.2 sec", "3,2 s").
+    var executionTimeText: String {
+        Duration.seconds(executionTime).formatted(
+            .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, fractionalPart: .show(length: 1))
+        )
+    }
+}
+
+/// O popover: uma estrutura para todos os temas (o tema muda só a aparência).
+/// Início → Revisar → Limpando → Resultado, mais os Ajustes.
 struct MenuBarView: View {
     /// "Version 1.3.9 (12)", do Info.plist gerado por `Scripts/bundle-app.sh`.
     /// `nil` no `swift run`, que roda o executável solto, sem bundle.
@@ -399,393 +482,45 @@ struct MenuBarView: View {
         return String(localized: "Version \(short) (\(build))")
     }()
 
+    /// Só o número ("1.3.38"), para o rodapé e os Ajustes.
+    static let shortVersion: String? = {
+        guard let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+              !short.contains("$(") else { return nil }
+        return short
+    }()
+
+    static let size = CGSize(width: 380, height: 720)
+
     @StateObject private var viewModel = MenuBarViewModel()
     @StateObject private var launchAtLoginService = LaunchAtLoginService()
     @ObservedObject private var cleaningOptions = CleaningOptions.shared
     @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject private var updater = UpdateChecker.shared
-    @State private var searchText = ""
-    @State private var intelligenceInsight: String?
-    @State private var intelligenceStatus: AppleIntelligenceAvailability?
-    @State private var isGeneratingInsight = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onOpenDiskXRay: () -> Void
 
     init(onOpenDiskXRay: @escaping () -> Void = {}) {
         self.onOpenDiskXRay = onOpenDiskXRay
     }
 
-    /// Ícone dos botões do cabeçalho: gradiente do tema, ou a cor do texto no
-    /// Liquid Glass (o vidro já dá o destaque; gradiente sobre vidro conflita).
-    @ViewBuilder
-    private func headerIcon(_ name: String) -> some View {
-        let image = Image(systemName: name).font(.system(size: 16, weight: .semibold))
-        if themeManager.palette.isGlass {
-            image.foregroundStyle(.primary)
-        } else {
-            image.foregroundStyle(themeManager.palette.accentGradient)
-        }
-    }
-
     var body: some View {
+        let style = PopoverStyle(theme: themeManager.theme, colorScheme: colorScheme)
         ZStack {
-            // Fundo temático (Classic = transparente; neon = gradiente escuro)
-            themeManager.palette.backgroundView
-
-            // Faixa de atualização por cima do conteúdo, nos dois estilos.
+            style.background
             VStack(spacing: 0) {
-            UpdateBanner(updater: updater)
-            if themeManager.palette.isGlass {
-                // Liquid Glass: tudo nativo (List, Gauge, Picker, NSSearchField, vidro).
-                NativeMenuBarContent(
-                    viewModel: viewModel,
-                    launchAtLogin: launchAtLoginService,
-                    cleaningOptions: cleaningOptions,
-                    themeManager: themeManager,
-                    searchText: $searchText,
-                    insight: intelligenceInsight,
-                    insightStatus: intelligenceStatus,
-                    isGeneratingInsight: isGeneratingInsight,
-                    generateInsight: generateStorageInsight,
-                    onOpenDiskXRay: onOpenDiskXRay,
-                    version: Self.appVersion
-                )
-            } else {
-                VStack(spacing: 0) {
-                    // FIXED HEADER SECTION
-                    VStack(spacing: 16) {
-                        // Header Title & Buttons
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("MAC-LIMPO")
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(themeManager.palette.accentGradient)
-                                    .shadow(
-                                        color: themeManager.palette.glow
-                                            ? themeManager.palette.glowColor.opacity(0.7) : .clear,
-                                        radius: themeManager.palette.glow ? 8 : 0
-                                    )
-
-                                Text("System Cleaner")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(themeManager.palette.secondaryText)
-                            }
-
-                            Spacer()
-
-                            HStack(spacing: themeManager.palette.isGlass ? 6 : 12) {
-                                Button(action: {
-                                    onOpenDiskXRay()
-                                }) {
-                                    headerIcon("rays")
-                                }
-                                .themedSecondaryButton(themeManager.palette)
-                                .help("Disk X-Ray")
-                                .accessibilityLabel("Open Disk X-Ray")
-
-                                Button(action: {
-                                    viewModel.refreshDiskStats()
-                                    viewModel.scanAllCategories()
-                                }) {
-                                    headerIcon("arrow.clockwise")
-                                }
-                                .themedSecondaryButton(themeManager.palette)
-                                .help("Refresh scan")
-                                .accessibilityLabel("Refresh scan")
-                            }
-                            .themedGlassGroup(themeManager.palette)
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 20)
-
-                        // Storage Stats
-                        StorageStatsView(
-                            usedSpace: viewModel.usedDiskSpace,
-                            totalSpace: viewModel.totalDiskSpace
-                        )
-                        .padding(.horizontal, 20)
-
-                        HStack(spacing: 10) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(themeManager.palette.secondaryText)
-
-                            TextField("Search cleaning categories", text: $searchText)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 13))
-                                .foregroundColor(themeManager.palette.primaryText)
-
-                            if !searchText.isEmpty {
-                                Button {
-                                    searchText = ""
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 13))
-                                        .foregroundColor(themeManager.palette.secondaryText)
-                                }
-                                .buttonStyle(.plain)
-                                .help("Clear search")
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .themedControlSurface(themeManager.palette, cornerRadius: 12)
-                        .padding(.horizontal, 20)
-                    }
-                    .padding(.bottom, 10)
-
-                    // SCROLLABLE LIST SECTION
-                    ScrollView {
-                        VStack(spacing: 20) {
-                            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-
-                            AppleIntelligenceInsightView(
-                                insight: intelligenceInsight,
-                                status: intelligenceStatus,
-                                isGenerating: isGeneratingInsight,
-                                generateInsight: generateStorageInsight
-                            )
-                            .padding(.horizontal, 20)
-                            .padding(.top, 10)
-
-                            // Cleaning Categories (apenas as implementadas)
-                            // Cleaning Categories by Group
-                            VStack(spacing: 20) {
-                                ForEach(CleaningGroup.allCases) { group in
-                                    let categoriesInGroup = viewModel.services.keys
-                                        .filter {
-                                            guard $0.group == group else { return false }
-                                            return $0.matchesSearch(query)
-                                        }
-                                        .sortedForDisplay()
-
-                                    if !categoriesInGroup.isEmpty {
-                                        VStack(alignment: .leading, spacing: 12) {
-                                            // Group Header
-                                            HStack {
-                                                Image(systemName: group.icon)
-                                                    .font(.system(size: 14))
-                                                    .foregroundColor(themeManager.palette.secondaryText)
-                                                Text(group.title)
-                                                    .font(.system(size: 13, weight: .semibold))
-                                                    .foregroundColor(themeManager.palette.secondaryText)
-
-                                                Text("\(categoriesInGroup.count)")
-                                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                                    .foregroundColor(themeManager.palette.secondaryText)
-                                                    .padding(.horizontal, 7)
-                                                    .padding(.vertical, 3)
-                                                    .background(
-                                                        Capsule()
-                                                            .fill(themeManager.palette.secondaryText.opacity(0.12))
-                                                    )
-                                                Spacer()
-                                            }
-                                            .padding(.horizontal, 4)
-
-                                            // Categories Grid
-                                            VStack(spacing: 12) {
-                                                ForEach(categoriesInGroup) { category in
-                                                    CleaningCategoryCard(
-                                                        category: category,
-                                                        estimatedSize: viewModel.scanResults[category]?
-                                                            .formattedSize ?? "...",
-                                                        isScanning: viewModel.isScanning[category] ?? false,
-                                                        scanningStatus: viewModel.scanningStatus[category],
-                                                        isCleaning: viewModel.cleaningCategories.contains(category),
-                                                        keptSummary: viewModel.scanResults[category]?.keptSummary,
-                                                        helpText: viewModel.scanResults[category]?
-                                                            .helpText(description: category.description),
-                                                        action: {
-                                                            viewModel.cleanCategory(category)
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.top, 10)
-
-                            if !query.isEmpty && !viewModel.services.keys.contains(where: { $0.matchesSearch(query) }) {
-                                VStack(spacing: 10) {
-                                    Image(systemName: "magnifyingglass")
-                                        .font(.system(size: 24, weight: .semibold))
-                                        .foregroundColor(themeManager.palette.secondaryText)
-                                    Text("No categories found")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundColor(themeManager.palette.primaryText)
-                                    Text("Try another search term")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(themeManager.palette.secondaryText)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 28)
-                            }
-
-                            // Clean All Button
-                            Button(action: {
-                                viewModel.cleanAll()
-                            }) {
-                                if themeManager.palette.isGlass {
-                                    // O estilo .glassProminent desenha fundo, forma e
-                                    // estados (pressionado, desabilitado) sozinho.
-                                    Label("Clean All", systemImage: "sparkles")
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 6)
-                                } else {
-                                    HStack {
-                                        Image(systemName: "sparkles")
-                                            .font(.system(size: 16, weight: .semibold))
-                                        Text("Clean All")
-                                            .font(.system(size: 16, weight: .semibold))
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 14)
-                                    .background(themeManager.palette.accentGradient)
-                                    .foregroundColor(.white)
-                                    .cornerRadius(12)
-                                    .shadow(
-                                        color: themeManager.palette.glow
-                                            ? themeManager.palette.glowColor.opacity(0.6) : .clear,
-                                        radius: themeManager.palette.glow ? 14 : 0
-                                    )
-                                }
-                            }
-                            .themedProminentButton(themeManager.palette)
-                            .controlSize(themeManager.palette.isGlass ? .large : .regular)
-                            .padding(.horizontal, 20)
-
-                            // Settings
-                            VStack(spacing: 12) {
-                                // Theme picker
-                                ThemePickerView(themeManager: themeManager)
-
-                                Toggle(isOn: $launchAtLoginService.isEnabled) {
-                                    Text("Launch at Login")
-                                        .font(.system(size: 14))
-                                        .foregroundColor(themeManager.palette.primaryText)
-                                }
-                                .toggleStyle(.switch)
-                                .padding(.horizontal, 20)
-
-                                Toggle(isOn: $cleaningOptions.aggressiveMode) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Aggressive cleaning")
-                                            .font(.system(size: 14))
-                                            .foregroundColor(themeManager.palette.primaryText)
-                                        Text(
-                                            "Also clears large regenerable caches (Chrome AI models, all unused Docker images)"
-                                        )
-                                        .font(.system(size: 11))
-                                        .foregroundColor(themeManager.palette.secondaryText)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                }
-                                .toggleStyle(.switch)
-                                .padding(.horizontal, 20)
-
-                                Toggle(isOn: $cleaningOptions.dockerFullCleanup) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Docker full cleanup")
-                                            .font(.system(size: 14))
-                                            .foregroundColor(themeManager.palette.primaryText)
-                                        Text(
-                                            "Stops all containers and deletes every container, image and volume — databases included"
-                                        )
-                                        .font(.system(size: 11))
-                                        .foregroundColor(themeManager.palette.secondaryText)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                }
-                                .toggleStyle(.switch)
-                                .padding(.horizontal, 20)
-                            }
-
-                            // Quit Button + versão
-                            VStack(spacing: 4) {
-                                Button("Quit MAC-LIMPO") {
-                                    NSApplication.shared.terminate(nil)
-                                }
-                                .themedSecondaryButton(themeManager.palette)
-                                .foregroundColor(themeManager.palette.secondaryText)
-                                .font(.system(size: 12))
-
-                                if Self.appVersion != nil {
-                                    Button("Check for Updates…") { updater.check(manual: true) }
-                                        .buttonStyle(.link)
-                                        .font(.system(size: 11))
-                                }
-
-                                if let version = Self.appVersion {
-                                    Text(version)
-                                        .font(.system(size: 10))
-                                        .foregroundColor(themeManager.palette.secondaryText.opacity(0.6))
-                                        .textSelection(.enabled)
-                                }
-                            }
-                            .padding(.bottom, 20)
-                        }
-                    }
-                }
-
-            }
-            }
-
-            // Painéis inline (não fecham o popover): nativos no Liquid Glass.
-            if viewModel.showProgress, let category = viewModel.currentCleaningCategory {
-                if themeManager.palette.isGlass {
-                    NativeProgressPanel(
-                        category: category,
-                        isShowing: $viewModel.showProgress,
-                        progress: viewModel.cleaningProgress,
-                        currentOperation: viewModel.currentOperation
-                    )
-                } else {
-                    CleaningProgressView(
-                        category: category,
-                        isShowing: $viewModel.showProgress,
-                        progress: viewModel.cleaningProgress,
-                        currentOperation: viewModel.currentOperation
-                    )
-                }
-            }
-
-            if viewModel.showResults, let result = viewModel.lastResult {
-                if themeManager.palette.isGlass {
-                    NativeResultsPanel(result: result, isShowing: $viewModel.showResults)
-                } else {
-                    ResultsView(result: result, isShowing: $viewModel.showResults)
-                }
-            }
-
-            if let request = viewModel.confirmationRequest {
-                if themeManager.palette.isGlass {
-                    NativeConfirmationPanel(
-                        request: request,
-                        onConfirm: { dontAskAgain in viewModel.confirmPendingClean(dontAskAgain: dontAskAgain) },
-                        onCancel: { viewModel.cancelPendingClean() }
-                    )
-                } else {
-                    CleaningConfirmationView(
-                        request: request,
-                        onConfirm: { dontAskAgain in
-                            viewModel.confirmPendingClean(dontAskAgain: dontAskAgain)
-                        },
-                        onCancel: {
-                            viewModel.cancelPendingClean()
-                        }
-                    )
-                }
+                UpdateBanner(updater: updater)
+                screen(style)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
-        .frame(width: 420, height: 700)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .foregroundStyle(style.text)
+        .tint(style.accent)
         .fontDesign(themeManager.palette.fontDesign)
+        .environment(\.popoverStyle, style)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: viewModel.screen)
         .animation(.easeInOut(duration: 0.35), value: themeManager.theme)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: viewModel.showProgress)
-        .animation(.easeInOut(duration: 0.2), value: viewModel.confirmationRequest?.id)
         .animation(.easeInOut(duration: 0.25), value: updater.state)
         .animation(.easeInOut(duration: 0.25), value: updater.dismissedVersion)
         .onChange(of: cleaningOptions.aggressiveMode) { _, _ in
@@ -797,36 +532,31 @@ struct MenuBarView: View {
         }
     }
 
-    private func generateStorageInsight() {
-        guard !isGeneratingInsight else { return }
-        isGeneratingInsight = true
-
-        let results = Array(viewModel.scanResults.values)
-        let total = viewModel.totalDiskSpace
-        let used = viewModel.usedDiskSpace
-
-        Task {
-            let service = AppleIntelligenceService.shared
-            let availability = await service.availability()
-
-            do {
-                let insight = try await service.generateStorageInsight(
-                    scanResults: results,
-                    totalDiskSpace: total,
-                    usedDiskSpace: used
-                )
-                await MainActor.run {
-                    intelligenceStatus = availability
-                    intelligenceInsight = insight
-                    isGeneratingInsight = false
-                }
-            } catch {
-                await MainActor.run {
-                    intelligenceStatus = availability
-                    intelligenceInsight = error.localizedDescription
-                    isGeneratingInsight = false
-                }
-            }
+    @ViewBuilder
+    private func screen(_ style: PopoverStyle) -> some View {
+        switch viewModel.screen {
+        case .home:
+            HomeScreen(viewModel: viewModel, onOpenDiskXRay: onOpenDiskXRay)
+                .transition(.opacity)
+        case .review:
+            ReviewScreen(viewModel: viewModel, cleaningOptions: cleaningOptions)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        case .cleaning:
+            CleaningScreen(viewModel: viewModel)
+                .transition(.opacity)
+        case .result:
+            ResultScreen(viewModel: viewModel)
+                .transition(.opacity)
+        case .settings:
+            SettingsScreen(
+                viewModel: viewModel,
+                launchAtLogin: launchAtLoginService,
+                cleaningOptions: cleaningOptions,
+                themeManager: themeManager,
+                updater: updater,
+                onOpenDiskXRay: onOpenDiskXRay
+            )
+            .transition(.move(edge: .trailing).combined(with: .opacity))
         }
     }
 }

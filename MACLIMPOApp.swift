@@ -73,7 +73,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
         // Configura o popover
         popover = NSPopover()
-        popover.contentSize = NSSize(width: 420, height: 700)
+        popover.contentSize = MenuBarView.size
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: MenuBarView(onOpenDiskXRay: { [weak self] in
             self?.openDiskXRayWindow()
@@ -102,7 +102,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         if let popoverPath = environment["MACLIMPO_SNAPSHOT_POPOVER"] {
             let delay = Double(environment["MACLIMPO_SNAPSHOT_DELAY"] ?? "") ?? 90
             let window = NSWindow(
-                contentRect: NSRect(x: -4000, y: -4000, width: 420, height: 700),
+                contentRect: NSRect(origin: CGPoint(x: -4000, y: -4000), size: MenuBarView.size),
                 styleMask: [.borderless], backing: .buffered, defer: false
             )
             // O cacheDisplay não desenha o fundo da janela (é do frame view);

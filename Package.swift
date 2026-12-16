@@ -137,18 +137,18 @@ let package = Package(
                 "ViewModels/DiskXRayViewModel.swift",
                 // Views
                 "Views/MenuBarView.swift",
-                "Views/NativeMenuBarView.swift",
                 "Views/WelcomeView.swift",
                 "Views/UpdateBanner.swift",
                 "Views/DiskXRayWindowView.swift",
                 "Views/DiskXRayFileTree.swift",
-                "Views/Components/CleaningCategoryCard.swift",
-                "Views/Components/StorageStatsView.swift",
-                "Views/Components/CleaningProgressView.swift",
-                "Views/Components/CleaningConfirmationView.swift",
-                "Views/Components/ResultsView.swift",
-                "Views/Components/ThemePickerView.swift",
                 "Views/Components/ThemeStyles.swift",
+                "Views/Popover/PopoverStyle.swift",
+                "Views/Popover/PopoverComponents.swift",
+                "Views/Popover/HomeScreen.swift",
+                "Views/Popover/ReviewScreen.swift",
+                "Views/Popover/CleaningScreen.swift",
+                "Views/Popover/ResultScreen.swift",
+                "Views/Popover/SettingsScreen.swift",
                 // Utilities
                 "Utilities/FileSystemHelper.swift",
                 "Utilities/ShellExecutor.swift",
@@ -164,7 +164,6 @@ let package = Package(
                 "Utilities/TreemapFlags.swift",
                 "Utilities/SizeFormat.swift",
                 "Utilities/ScanTuning.swift",
-                "Views/Components/AppleIntelligenceInsightView.swift",
                 "Intents/MACLIMPOIntents.swift"
             ]
         ),
