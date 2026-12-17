@@ -91,7 +91,8 @@ enum DevEcosystem: String, CaseIterable, Identifiable {
     /// PATH (SDK instalado pelo Android Studio, Xcode sem CLT no PATH...).
     var markerPaths: [String] {
         switch self {
-        case .node: ["~/.nvm/versions/node", "~/.npm", "~/Library/pnpm"]
+        case .node: ["~/.nvm/versions/node", "~/.npm", "~/Library/pnpm", "~/.volta", "~/.local/share/fnm",
+                     "~/.local/share/mise/installs/node", "~/.asdf/installs/nodejs", "~/n"]
         case .dotnet: ["~/.dotnet", "~/.nuget/packages", "/usr/local/share/dotnet"]
         case .swift: ["/Applications/Xcode.app", "/Library/Developer/CommandLineTools", "~/Library/Developer/Xcode"]
         case .kotlin: ["~/.gradle", "~/.konan", "~/Library/Android/sdk"]
@@ -119,7 +120,9 @@ enum DevEcosystem: String, CaseIterable, Identifiable {
                 .first
             if let newest { dirs.insert("\(nvm)/\(newest)/bin", at: 0) }
         }
-        let path = ProcessInfo.processInfo.environment["PATH"]?.split(separator: ":").map(String.init) ?? []
+        // O PATH do terminal e as pastas do nvm, fnm, volta, asdf, mise e n (ToolPaths).
+        let resolved = home == NSHomeDirectory() ? ToolPaths.shared.path : ToolPaths(home: home, readsLoginShell: false).path
+        let path = resolved.split(separator: ":").map(String.init)
         for dir in path where !dirs.contains(dir) {
             dirs.append(dir)
         }

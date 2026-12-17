@@ -596,7 +596,7 @@ struct MCPServer {
             let total = ScanResult.totalEstimatedSize(Array(measured.values))
             payload["total_bytes"] = total
             payload["total"] = FileSystemHelper.shared.formatBytes(total)
-            payload["note"] = "development (Project Builds) covers node_modules, bin/obj, .build, build, .dart_tool and .gradle under ~/Projects; rustTargets covers Rust target/ folders."
+            payload["note"] = "development (Project Builds) covers node_modules, bin/obj, .build, build, .dart_tool and .gradle under your project folders (MAC-LIMPO Settings › Project Folders); rustTargets covers Rust target/ folders."
         }
         return payload
     }
