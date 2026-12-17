@@ -30,8 +30,27 @@ class ShellExecutor: @unchecked Sendable {
 
     /// Executa um binário diretamente com argumentos, sem passar por um shell.
     /// Seguro para paths arbitrários (não há interpolação/escaping a acertar).
+    /// O `PATH` é o do `ToolPaths` (shell de login + gerenciadores de versão).
     @discardableResult
     func run(
+        _ launchPath: String,
+        _ arguments: [String],
+        timeout: TimeInterval = 60,
+        cancellation: CancellationFlag? = nil,
+        workingDirectory: URL? = nil,
+        environment: [String: String] = [:]
+    ) -> (output: String, error: String, exitCode: Int32) {
+        if cancellation?.isCancelled == true {
+            return ("", Self.cancelledMessage, -1)
+        }
+        let path = ToolPaths.shared.path
+        return runRaw(launchPath, arguments, timeout: timeout, cancellation: cancellation,
+                      workingDirectory: workingDirectory, environment: ["PATH": path].merging(environment) { _, given in given })
+    }
+
+    /// Como `run`, mas só com o ambiente do processo mais `environment` — usado
+    /// pelo próprio `ToolPaths` para ler o shell de login sem recursão.
+    func runRaw(
         _ launchPath: String,
         _ arguments: [String],
         timeout: TimeInterval = 60,
@@ -53,21 +72,7 @@ class ShellExecutor: @unchecked Sendable {
         task.standardInput = nil
         task.currentDirectoryURL = workingDirectory
 
-        // Configura ambiente com PATH completo para encontrar tools (brew, docker, etc)
         var env = ProcessInfo.processInfo.environment
-        let existingPath = env["PATH"] ?? ""
-        let additionalPaths = [
-            "/opt/homebrew/bin",
-            "/opt/homebrew/sbin",
-            "/usr/local/bin",
-            "/usr/bin",
-            "/bin",
-            "/usr/sbin",
-            "/sbin",
-            "\(NSHomeDirectory())/.cargo/bin"
-        ]
-        let newPath = additionalPaths.joined(separator: ":") + ":" + existingPath
-        env["PATH"] = newPath
         env.merge(environment, uniquingKeysWith: { _, override in override })
         task.environment = env
 
@@ -130,7 +135,6 @@ class ShellExecutor: @unchecked Sendable {
     }
 
     func checkCommandExists(_ command: String) -> Bool {
-        let result = execute("which \(command)", timeout: 5)
-        return result.exitCode == 0
+        ToolPaths.shared.which(command) != nil
     }
 }

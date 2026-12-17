@@ -375,7 +375,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .googleCache:
             String(localized: "Clear Chrome regenerable profile caches and old Google Updater versions")
         case .nvmVersions:
-            String(localized: "Remove old nvm Node versions (keeps default and newest per major)")
+            String(localized: "Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major)")
         case .azureTools:
             String(localized: "Remove downloaded Azure Functions Core Tools versions")
         case .expoCache:
