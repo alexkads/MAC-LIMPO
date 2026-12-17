@@ -66,6 +66,7 @@ let package = Package(
                 "MACLIMPOApp.swift",
                 "Models/CleaningCategory.swift",
                 "Models/CleaningResult.swift",
+                "Models/NodeVersionManagers.swift",
                 "Models/ProjectRoots.swift",
                 "Models/CleaningOptions.swift",
                 "Models/Theme.swift",
@@ -154,6 +155,7 @@ let package = Package(
                 // Utilities
                 "Utilities/FileSystemHelper.swift",
                 "Utilities/ShellExecutor.swift",
+                "Utilities/ToolPaths.swift",
                 "Utilities/PermissionsHelper.swift",
                 "Utilities/NSAlert+MenuBar.swift",
                 "Utilities/AsyncSemaphore.swift",
