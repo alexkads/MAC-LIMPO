@@ -50,7 +50,7 @@ enum DevEcosystem: String, CaseIterable, Identifiable {
     var categories: [CleaningCategory] {
         switch self {
         case .node: [.nvmVersions, .pnpm, .bunCache, .expoCache, .playwright, .cypress]
-        case .dotnet: [.nugetCache, .dotnetSdks, .azureTools]
+        case .dotnet: [.nugetCache, .dotnetSdks]
         case .swift: [.xcodeCache, .iosSimulators]
         case .kotlin: [.androidSDK, .kotlinNative]
         case .flutter: [.pubCache, .dartAnalysis]
@@ -61,7 +61,7 @@ enum DevEcosystem: String, CaseIterable, Identifiable {
     /// Categorias de desenvolvimento que servem a vários ecossistemas.
     static let sharedCategories: [CleaningCategory] = [
         .development, .devPackages, .docker, .ideCache, .homebrew, .devApiTools,
-        .terminalLogs, .goCache, .zedCache, .aiTools, .agentRuns, .aiModels
+        .terminalLogs, .goCache, .zedCache, .aiTools, .aiModels
     ]
 
     static func ecosystem(of category: CleaningCategory) -> DevEcosystem? {

@@ -35,6 +35,7 @@ struct HomeScreen: View {
                     hero
                     searchAndFilters
                     sections
+                    JobsHomeSection(viewModel: viewModel)
                     footer
                 }
                 .padding(.bottom, 14)

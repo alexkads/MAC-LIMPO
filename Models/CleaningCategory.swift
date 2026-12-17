@@ -35,7 +35,6 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     case systemData = "System Data"
     case varFolders = "Var Folders"
     case aiTools = "AI Tools"
-    case agentRuns = "AI Agents & Test Runs"
     case creativeApps = "Creative Apps"
     case podcasts = "Podcasts"
     case appLeftovers = "App Leftovers"
@@ -49,7 +48,6 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     case devApiTools = "API Tools"
     case notionCache = "Notion Cache"
     case cypress = "Cypress"
-    case tiktokLiveStudio = "TikTok LIVE Studio"
     case nugetCache = "NuGet Cache"
     case bunCache = "Bun Cache"
     case pubCache = "pub Cache"
@@ -57,7 +55,6 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
 
     // Dev tooling e IA
     case nvmVersions = "Node Versions"
-    case azureTools = "Azure Tools"
     case expoCache = "Expo Cache"
     case zedCache = "Zed Cache"
     case aiModels = "AI Models"
@@ -65,12 +62,15 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     case kotlinNative = "Kotlin Native"
     case dartAnalysis = "Dart Analysis"
 
+    /// Jobs da pessoa (e os prontos que ela ativou): `JobsCleaningService`.
+    case customJobs = "Your Jobs"
+
     var group: CleaningGroup {
         switch self {
         case .docker, .xcodeCache, .devPackages, .ideCache, .androidSDK, .playwright, .cargo, .homebrew, .terminalLogs,
-             .aiTools, .agentRuns, .iosSimulators, .pnpm, .goCache, .devApiTools, .cypress,
+             .aiTools, .iosSimulators, .pnpm, .goCache, .devApiTools, .cypress,
              .nugetCache, .bunCache, .pubCache,
-             .nvmVersions, .azureTools, .expoCache, .zedCache, .aiModels, .dotnetSdks,
+             .nvmVersions, .expoCache, .zedCache, .aiModels, .dotnetSdks,
              .kotlinNative, .dartAnalysis:
             .development
         case .systemData, .tempFiles, .logs, .trash, .varFolders, .appLeftovers:
@@ -81,8 +81,10 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
             .apps
         case .slackCache, .messagingApps, .mailAttachments, .messagesAttachments:
             .communication
-        case .spotifyCache, .podcasts, .tiktokLiveStudio:
+        case .spotifyCache, .podcasts:
             .media
+        case .customJobs:
+            .jobs
         }
     }
 
@@ -104,6 +106,9 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
              .messagingApps, .homebrew, .systemData, .varFolders, .creativeApps, .rustTargets,
              .cargoBuildCache:
             .permanent
+        case .customJobs:
+            // Segue os jobs: se algum apaga de vez ou roda comando, a Revisão avisa.
+            JobsCleaningService.removalHint
         default:
             .trash
         }
@@ -138,7 +143,6 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .systemData: String(localized: "System Data")
         case .varFolders: String(localized: "Var Folders")
         case .aiTools: String(localized: "AI Tools")
-        case .agentRuns: String(localized: "AI Agents & Test Runs")
         case .creativeApps: String(localized: "Creative Apps")
         case .podcasts: String(localized: "Podcasts")
         case .appLeftovers: String(localized: "App Leftovers")
@@ -150,19 +154,18 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .devApiTools: String(localized: "API Tools")
         case .notionCache: String(localized: "Notion Cache")
         case .cypress: String(localized: "Cypress")
-        case .tiktokLiveStudio: String(localized: "TikTok LIVE Studio")
         case .nugetCache: String(localized: "NuGet Cache")
         case .bunCache: String(localized: "Bun Cache")
         case .pubCache: String(localized: "pub Cache")
         case .googleCache: String(localized: "Google Cache")
         case .nvmVersions: String(localized: "Node Versions")
-        case .azureTools: String(localized: "Azure Tools")
         case .expoCache: String(localized: "Expo Cache")
         case .zedCache: String(localized: "Zed Cache")
         case .aiModels: String(localized: "AI Models")
         case .dotnetSdks: String(localized: ".NET SDKs")
         case .kotlinNative: String(localized: "Kotlin Native")
         case .dartAnalysis: String(localized: "Dart Analysis")
+        case .customJobs: String(localized: "Your Jobs")
         }
     }
 
@@ -199,7 +202,6 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .systemData: "internaldrive.fill"
         case .varFolders: "folder.fill"
         case .aiTools: "brain.head.profile"
-        case .agentRuns: "testtube.2"
         case .creativeApps: "paintpalette.fill"
         case .podcasts: "mic.fill"
         case .appLeftovers: "exclamationmark.triangle.fill"
@@ -209,19 +211,18 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .devApiTools: "network.badge.shield.half.filled"
         case .notionCache: "doc.richtext.fill"
         case .cypress: "checkmark.shield.fill"
-        case .tiktokLiveStudio: "dot.radiowaves.left.and.right"
         case .nugetCache: "cube.box.fill"
         case .bunCache: "takeoutbag.and.cup.and.straw.fill"
         case .pubCache: "bird.fill"
         case .googleCache: "globe"
         case .nvmVersions: "hexagon.fill"
-        case .azureTools: "cloud.fill"
         case .expoCache: "atom"
         case .zedCache: "bolt.fill"
         case .aiModels: "cpu.fill"
         case .dotnetSdks: "square.stack.3d.up.fill"
         case .kotlinNative: "k.square.fill"
         case .dartAnalysis: "text.magnifyingglass"
+        case .customJobs: "bolt.fill"
         }
     }
 
@@ -253,7 +254,6 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .messagesAttachments: Color(hex: "34C759")
         case .systemData: Color(hex: "8E44AD")
         case .varFolders: Color(hex: "E67E22")
-        case .agentRuns: Color(hex: "D97757") // Claude terracotta
         case .aiTools: Color(hex: "9B59B6")
         case .creativeApps: Color(hex: "E91E63")
         case .podcasts: Color(hex: "673AB7")
@@ -264,19 +264,18 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .devApiTools: Color(hex: "FF6C37") // Postman orange
         case .notionCache: Color(hex: "37352F") // Notion dark
         case .cypress: Color(hex: "04C38E") // Cypress teal
-        case .tiktokLiveStudio: Color(hex: "FE2C55") // TikTok red/pink
         case .nugetCache: Color(hex: "004880") // NuGet blue
         case .bunCache: Color(hex: "F472B6") // Bun pink
         case .pubCache: Color(hex: "0175C2") // Dart blue
         case .googleCache: Color(hex: "4285F4") // Google blue
         case .nvmVersions: Color(hex: "339933") // Node green
-        case .azureTools: Color(hex: "0078D4") // Azure blue
         case .expoCache: Color(hex: "4630EB") // Expo indigo
         case .zedCache: Color(hex: "084CCF") // Zed blue
         case .aiModels: Color(hex: "5856D6") // System indigo
         case .dotnetSdks: Color(hex: "512BD4") // .NET purple
         case .kotlinNative: Color(hex: "7F52FF") // Kotlin purple
         case .dartAnalysis: Color(hex: "02569B") // Flutter blue
+        case .customJobs: Color(hex: "7650D8")
         }
     }
 
@@ -340,8 +339,6 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
             String(localized: "Clean /var/folders temp caches (Chrome, Metal, clang)")
         case .aiTools:
             String(localized: "Clear AI tools cache (Claude, Gemini, Cursor, Copilot)")
-        case .agentRuns:
-            String(localized: "Remove old Maestro test runs, Claude Code tool results and superseded Codex and Xcode agent versions")
         case .creativeApps:
             String(localized: "Clean Canva, Affinity, Figma caches")
         case .podcasts:
@@ -364,8 +361,6 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
             String(localized: "Remove Notion asset cache and GPU caches")
         case .cypress:
             String(localized: "Clean Cypress test data and browser binary cache")
-        case .tiktokLiveStudio:
-            String(localized: "Clean TikTok LIVE Studio browser cache and logs (keeps your effects/assets)")
         case .nugetCache:
             String(localized: "Clear the global NuGet package cache (restored on dotnet build)")
         case .bunCache:
@@ -376,8 +371,6 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
             String(localized: "Clear Chrome regenerable profile caches and old Google Updater versions")
         case .nvmVersions:
             String(localized: "Remove old nvm Node versions (keeps default and newest per major)")
-        case .azureTools:
-            String(localized: "Remove downloaded Azure Functions Core Tools versions")
         case .expoCache:
             String(localized: "Clear Expo Go, APK, and simulator app caches")
         case .zedCache:
@@ -390,6 +383,8 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
             String(localized: "Kotlin/Native toolchains and dependencies untouched for 30+ days, and old Kotlin daemon logs (re-downloaded by Gradle)")
         case .dartAnalysis:
             String(localized: "Dart analysis server cache used by Flutter and Dart editors (rebuilt when a project opens)")
+        case .customJobs:
+            String(localized: "Cleanups you set up for this Mac, or that an agent proposed and you approved")
         }
     }
 }
@@ -455,6 +450,7 @@ enum CleaningGroup: String, CaseIterable, Identifiable {
     case apps = "Apps & Browsers"
     case communication = "Communication"
     case media = "Media"
+    case jobs = "Jobs"
 
     /// Nome do grupo na interface, traduzido.
     var title: String {
@@ -464,6 +460,7 @@ enum CleaningGroup: String, CaseIterable, Identifiable {
         case .apps: String(localized: "Apps & Browsers")
         case .communication: String(localized: "Communication")
         case .media: String(localized: "Media")
+        case .jobs: String(localized: "Jobs")
         }
     }
 
@@ -478,6 +475,7 @@ enum CleaningGroup: String, CaseIterable, Identifiable {
         case .apps: "app.badge.fill"
         case .communication: "bubble.left.and.bubble.right.fill"
         case .media: "play.circle.fill"
+        case .jobs: "bolt.fill"
         }
     }
 }

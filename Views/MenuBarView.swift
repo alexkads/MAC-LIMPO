@@ -8,6 +8,11 @@ enum PopoverScreen: Equatable {
     case cleaning
     case result
     case settings
+    case jobs
+    /// Nil = job novo.
+    case jobEditor(CleaningJob?)
+    case jobProposal(String)
+    case jobDetail(String)
 }
 
 /// Uma limpeza em andamento ou terminada: o que entrou, o que já acabou e
@@ -73,6 +78,7 @@ class MenuBarViewModel: ObservableObject {
     let services = CleaningServiceRegistry.shared.services
 
     init() {
+        JobsModel.shared.start()
         refreshDiskStats()
         scanAllCategories()
         startDiskStatsTimer()
@@ -410,6 +416,14 @@ class MenuBarViewModel: ObservableObject {
             reviewAll()
         case "settings":
             screen = .settings
+        case "jobs":
+            screen = .jobs
+        case "job-editor":
+            screen = .jobEditor(JobsModel.shared.jobs.first)
+        case "job-proposal":
+            if let proposal = JobsModel.shared.proposals.first { screen = .jobProposal(proposal.id) }
+        case "job-detail":
+            if let job = JobsModel.shared.jobs.first { screen = .jobDetail(job.id) }
         case "cleaning", "result":
             var estimates: [CleaningCategory: Int64] = [:]
             for category in picked { estimates[category] = size(of: category) }
@@ -557,6 +571,19 @@ struct MenuBarView: View {
                 onOpenDiskXRay: onOpenDiskXRay
             )
             .transition(.move(edge: .trailing).combined(with: .opacity))
+        case .jobs:
+            JobsScreen(viewModel: viewModel)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        case let .jobEditor(job):
+            JobEditorScreen(viewModel: viewModel, original: job)
+                .id(job?.id ?? "new")
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        case let .jobProposal(id):
+            JobProposalScreen(viewModel: viewModel, proposalID: id)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        case let .jobDetail(id):
+            JobDetailScreen(viewModel: viewModel, jobID: id)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
         }
     }
 }
