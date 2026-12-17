@@ -10,12 +10,10 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | Category | What it cleans |
 |---|---|
 | **.NET SDKs** | Remove superseded .NET SDK and runtime patches (keeps newest of each line; asks admin password) |
-| **AI Agents & Test Runs** | Remove old Maestro test runs, Claude Code tool results and superseded Codex and Xcode agent versions |
 | **AI Models** | Remove local AI model caches (Ollama/LM Studio models need aggressive mode) |
 | **AI Tools** | Clear AI tools cache (Claude, Gemini, Cursor, Copilot) |
 | **Android SDK** | Clean Gradle cache and old Android SDK data |
 | **API Tools** | Clean Postman, Insomnia, Bruno caches and logs |
-| **Azure Tools** | Remove downloaded Azure Functions Core Tools versions |
 | **Bun Cache** | Clear Bun's global install cache |
 | **Cargo Build Cache** | Cargo's shared build cache in `~/.cargo/build`, rebuilt on the next build (permanent removal) |
 | **Cargo/Rust** | Clean Rust/Cargo build cache and registry |
@@ -71,6 +69,30 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | **Messages Attachments** | Remove old Messages attachments |
 | **Messaging Apps** | Clean WhatsApp, Teams, Discord caches |
 | **Slack Cache** | Clear Slack cache and temp files |
+
+## Jobs
+
+| Category | What it cleans |
+|---|---|
+| **Your Jobs** | Cleanups you set up for this Mac, or that an agent proposed and you approved |
+
+A **job** is a cleanup that only makes sense on some Macs — an app's cache, a
+project's renders, a tool's leftovers — described by you instead of being a
+fixed category. Open **Your jobs → Manage jobs** in the menu: each job says
+where to look (folders, `*` in a path, name patterns), what may go (older than
+N days, keep the newest N, larger than, only next to a marker file, skip while
+an app is open), how it goes (Trash, for good, or a command run without a
+shell) and when (when you say, weekly, or when free space runs low). It does
+only what its live preview shows, and the preview is redone right before it
+runs. Your whole home, `/`, `~/Library`, app data folders (Mail, Messages,
+Keychains, containers…) and personal folders without a filter are refused.
+
+**Ready-made** jobs ship with the app: TikTok LIVE Studio, Agent & test
+leftovers (Maestro runs, simulator builds, tool outputs, replaced agent
+versions) and Azure Functions Core Tools used to be categories — if you had
+them, they're already active, and their old names still work in MCP — plus OBS replays, Unity, Figma and Steam caches. Jobs are JSON files in
+`~/Library/Application Support/MAC-LIMPO/jobs`, so you can export, share and
+import them. Agents can propose and run jobs over [MCP](agents.md#jobs).
 
 Something missing? [Suggest a category](https://github.com/alexkads/MAC-LIMPO/issues/new?template=feature_request.yml) or [add one yourself](development.md#adding-a-cleaning-category).
 

@@ -50,6 +50,15 @@ Ele roda junto com o app da barra de menus e sai quando o cliente fecha.
 | `project_artifacts` | Saídas de build de uma pasta de projeto: `node_modules`, `.next`, `.turbo`, `.angular`, `bin/obj`, `.build`, `build`, `.gradle`, `.kotlin`, `.dart_tool`, `dist` | Não |
 | `clean_project` | Manda esses artefatos para o Lixo | Sim — para o Lixo |
 | `clean` | Limpa as categorias que nomear | Sim |
+| `jobs_list` / `templates_list` | Seus jobs de limpeza e os prontos | Não |
+| `job_preview` | O que um job (ou rascunho) tiraria agora, e o que fica e por quê | Não |
+| `job_propose` | Propõe um job — ele espera a sua aprovação no menu | Não |
+| `job_run` | Roda um job — pergunta no menu, a menos que você tenha liberado agentes para ele | Sim |
+| `job_history` | Últimas execuções de um job, ou a resposta a um `job_run` pendente | Não |
+
+## Jobs
+
+Limpezas específicas do seu Mac são **jobs**. Um agente pode descrever um — "traces do Playwright em `~/Developer/*/test-results`, só ao lado de `playwright.config.ts`" —, testá-lo com `job_preview` e propô-lo com `job_propose`. Nada roda e nenhum job existe até você aprovar a proposta no menu, que mostra o motivo como texto do agente e destaca o que sai de vez ou roda como comando. Depois, `job_run` pergunta no menu (e por notificação) e espera a sua resposta, a menos que você tenha marcado **Agentes podem rodar sem perguntar** naquele job. Um agente nunca se dá essa permissão. Os nomes das categorias antigas (`TikTok LIVE Studio`, `Azure Tools`, `AI Agents & Test Runs`) continuam valendo em `scan` e `clean`.
 
 ## Segurança
 

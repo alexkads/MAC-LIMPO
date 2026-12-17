@@ -92,6 +92,9 @@ struct MCPServer {
     private func dispatch(method: String, params: [String: Any]) async throws -> [String: Any] {
         switch method {
         case "initialize":
+            if let info = params["clientInfo"] as? [String: Any], let name = info["name"] as? String {
+                Self.clientName.set(name)
+            }
             let requested = params["protocolVersion"] as? String ?? ""
             let version = Self.supportedProtocolVersions.contains(requested) ? requested : Self
                 .supportedProtocolVersions[0]
@@ -104,7 +107,7 @@ struct MCPServer {
         case "ping":
             return [:]
         case "tools/list":
-            return ["tools": Self.tools]
+            return ["tools": Self.tools + JobsMCP.tools]
         case "tools/call":
             guard let name = params["name"] as? String else {
                 throw RPCError(code: -32602, message: "Missing tool name")
@@ -296,6 +299,17 @@ struct MCPServer {
         ]
     }
 
+    /// Jobs pedidos pelo nome em `categories` (atalhos e agentes que ainda usam
+    /// o nome de uma categoria que virou job, como "TikTok LIVE Studio").
+    static func jobs(in arguments: [String: Any]) -> [CleaningJob] {
+        let store = JobStore()
+        return (arguments["categories"] as? [String] ?? []).filter { category(named: $0) == nil }.compactMap(store.job(named:))
+    }
+
+    static func onlyJobs(_ arguments: [String: Any]) -> Bool {
+        (arguments["categories"] as? [String] ?? []).allSatisfy { category(named: $0) == nil }
+    }
+
     private static func categoriesSchema(description: String) -> [String: Any] {
         ["type": "array", "items": ["type": "string"], "description": description]
     }
@@ -327,6 +341,9 @@ struct MCPServer {
         for name in names {
             if let category = category(named: name) {
                 if !result.contains(category) { result.append(category) }
+            } else if JobStore().job(named: name) != nil {
+                // Nome de job ou de categoria antiga que virou job: tratado à parte.
+                continue
             } else {
                 unknown.append(name)
             }
@@ -340,13 +357,30 @@ struct MCPServer {
         return result
     }
 
+    /// Nome do cliente MCP, guardado no `initialize` (aparece nas propostas e no histórico).
+    static let clientName = LockedValue<String?>(nil)
+
     func call(tool: String, arguments: [String: Any]) async throws -> [String: Any] {
+        if JobsMCP.names.contains(tool) {
+            do {
+                return try await JobsMCP(client: Self.clientName.get()).call(tool, arguments)
+            } catch let failure as JobsMCP.Failure {
+                throw ToolError(message: failure.message)
+            }
+        }
         switch tool {
         case "disk_status":
             return DiskPressure.current().payload
         case "list_categories":
             return ["categories": CleaningCategory.allCases.map(Self.describe)]
         case "scan":
+            let jobs = Self.jobs(in: arguments)
+            if !jobs.isEmpty, Self.onlyJobs(arguments) {
+                let mcp = JobsMCP(client: Self.clientName.get())
+                var rows: [[String: Any]] = []
+                for job in jobs { rows.append(mcp.payload(await mcp.runner.preview(job), job: job)) }
+                return ["jobs": rows, "note": "These names are cleanup jobs now (see jobs_list)."]
+            }
             var categories = try Self.categories(from: arguments, required: false) ?? CleaningCategory.allCases
             if let group = arguments["group"] as? String {
                 guard let match = CleaningGroup(rawValue: group)
@@ -362,13 +396,27 @@ struct MCPServer {
                     .sorted { ($0["size_bytes"] as? Int64 ?? 0) > ($1["size_bytes"] as? Int64 ?? 0) }
             ]
         case "clean":
+            let jobs = Self.jobs(in: arguments)
+            if !jobs.isEmpty, Self.onlyJobs(arguments) {
+                let mcp = JobsMCP(client: Self.clientName.get())
+                var rows: [[String: Any]] = []
+                for job in jobs { rows.append(try await mcp.call("job_run", ["job": job.id])) }
+                return ["jobs": rows, "note": "These names are cleanup jobs now (see jobs_list)."]
+            }
             let categories = try Self.categories(from: arguments, required: true) ?? []
             if categories.contains(.trash) {
                 throw ToolError(
                     message: "Emptying the Trash deletes for good and isn't available to agents. The user can empty it in Finder or in MAC-LIMPO."
                 )
             }
-            return await Self.clean(categories)
+            var cleaned = await Self.clean(categories)
+            if !jobs.isEmpty {
+                let mcp = JobsMCP(client: Self.clientName.get())
+                var rows: [[String: Any]] = []
+                for job in jobs { rows.append(try await mcp.call("job_run", ["job": job.id])) }
+                cleaned["jobs"] = rows
+            }
+            return cleaned
         case "dev_environment":
             let measure = arguments["measure"] as? Bool ?? true
             return await Self.devEnvironment(measure: measure)
