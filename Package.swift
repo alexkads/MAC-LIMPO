@@ -133,6 +133,13 @@ let package = Package(
                 "Services/ZedCleaningService.swift",
                 "Services/AIModelsCleaningService.swift",
                 "Services/DotnetSdkCleaningService.swift",
+                "Services/KotlinNativeCleaningService.swift",
+                "Services/DartAnalysisCleaningService.swift",
+                // Ambiente dev e agentes de IA (MCP)
+                "Models/DevEcosystem.swift",
+                "Services/MCPServer.swift",
+                "Services/AgentConnector.swift",
+                "Services/DiskPressure.swift",
                 // ViewModels
                 "ViewModels/DiskXRayViewModel.swift",
                 // Views

@@ -1,6 +1,6 @@
 # Cleaning categories
 
-MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or *Clean All*), after a confirmation.
+MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or *Clean All*), after a confirmation.
 
 !!! tip "Aggressive mode"
     Some categories hold back large caches that are expensive to rebuild (local AI models, all unused Docker images, old simulator runtimes, Time Machine local snapshots). Turn on **Aggressive cleaning** in the popover settings to include them.
@@ -20,6 +20,7 @@ MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the po
 | **Cargo Build Cache** | Cargo's shared build cache in `~/.cargo/build`, rebuilt on the next build (permanent removal) |
 | **Cargo/Rust** | Clean Rust/Cargo build cache and registry |
 | **Cypress** | Clean Cypress test data and browser binary cache |
+| **Dart Analysis** | Dart analysis server cache used by Flutter and Dart editors (rebuilt when a project opens) |
 | **Dev Packages** | Clear npm, pip, brew, and cargo caches |
 | **Docker** | Remove unused containers, images, and volumes |
 | **Expo Cache** | Clear Expo Go, APK, and simulator app caches |
@@ -27,11 +28,12 @@ MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the po
 | **Homebrew** | Clear Homebrew package download cache |
 | **IDE Cache** | Clean JetBrains, VS Code, Cursor caches |
 | **iOS Simulators** | Remove old iOS Simulator devices and data |
+| **Kotlin Native** | Kotlin/Native toolchains and dependencies untouched for 30+ days, and old Kotlin daemon logs (re-downloaded by Gradle) |
 | **Node Versions** | Remove old nvm Node versions (keeps default and newest per major) |
 | **NuGet Cache** | Clear the global NuGet package cache (restored on dotnet build) |
 | **Playwright** | Remove Playwright browser caches |
 | **pnpm Store** | Clean pnpm package store and dlx/metadata caches |
-| **Project Builds** | Clean node_modules, Next.js output, .NET bin/obj, and Swift build products |
+| **Project Builds** | Clean node_modules, Next.js output, .NET bin/obj, Swift build products, Gradle/Kotlin (`build`, `.gradle`, `.kotlin`), Flutter (`build`, `.dart_tool`) and JS framework caches (`.turbo`, `.angular`, `.svelte-kit`, `.nuxt`, `.parcel-cache`) |
 | **pub Cache** | Clear downloaded Dart/Flutter pub packages (re-fetched on pub get) |
 | **Rust Targets** | Clean Rust project `target/` folders with cargo clean (permanent removal) |
 | **Terminal Logs** | Remove old terminal log files |

@@ -62,13 +62,16 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     case zedCache = "Zed Cache"
     case aiModels = "AI Models"
     case dotnetSdks = ".NET SDKs"
+    case kotlinNative = "Kotlin Native"
+    case dartAnalysis = "Dart Analysis"
 
     var group: CleaningGroup {
         switch self {
         case .docker, .xcodeCache, .devPackages, .ideCache, .androidSDK, .playwright, .cargo, .homebrew, .terminalLogs,
              .aiTools, .agentRuns, .iosSimulators, .pnpm, .goCache, .devApiTools, .cypress,
              .nugetCache, .bunCache, .pubCache,
-             .nvmVersions, .azureTools, .expoCache, .zedCache, .aiModels, .dotnetSdks:
+             .nvmVersions, .azureTools, .expoCache, .zedCache, .aiModels, .dotnetSdks,
+             .kotlinNative, .dartAnalysis:
             .development
         case .systemData, .tempFiles, .logs, .trash, .varFolders, .appLeftovers:
             .system
@@ -158,6 +161,8 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .zedCache: String(localized: "Zed Cache")
         case .aiModels: String(localized: "AI Models")
         case .dotnetSdks: String(localized: ".NET SDKs")
+        case .kotlinNative: String(localized: "Kotlin Native")
+        case .dartAnalysis: String(localized: "Dart Analysis")
         }
     }
 
@@ -215,6 +220,8 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .zedCache: "bolt.fill"
         case .aiModels: "cpu.fill"
         case .dotnetSdks: "square.stack.3d.up.fill"
+        case .kotlinNative: "k.square.fill"
+        case .dartAnalysis: "text.magnifyingglass"
         }
     }
 
@@ -268,6 +275,8 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .zedCache: Color(hex: "084CCF") // Zed blue
         case .aiModels: Color(hex: "5856D6") // System indigo
         case .dotnetSdks: Color(hex: "512BD4") // .NET purple
+        case .kotlinNative: Color(hex: "7F52FF") // Kotlin purple
+        case .dartAnalysis: Color(hex: "02569B") // Flutter blue
         }
     }
 
@@ -340,7 +349,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .appLeftovers:
             String(localized: "Remove data from uninstalled apps (JetBrains, Trae, etc)")
         case .development:
-            String(localized: "Clean Node, Next.js, .NET, and Swift project build artifacts")
+            String(localized: "Clean Node, Next.js, .NET, Swift, Gradle/Kotlin, and Flutter project build artifacts")
         case .rustTargets:
             String(localized: "Clean Rust project target/ folders with cargo clean")
         case .cargoBuildCache:
@@ -377,6 +386,10 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
             String(localized: "Remove local AI model caches (Ollama/LM Studio models need aggressive mode)")
         case .dotnetSdks:
             String(localized: "Remove superseded .NET SDK and runtime patches (keeps newest of each line; asks admin password)")
+        case .kotlinNative:
+            String(localized: "Kotlin/Native toolchains and dependencies untouched for 30+ days, and old Kotlin daemon logs (re-downloaded by Gradle)")
+        case .dartAnalysis:
+            String(localized: "Dart analysis server cache used by Flutter and Dart editors (rebuilt when a project opens)")
         }
     }
 }

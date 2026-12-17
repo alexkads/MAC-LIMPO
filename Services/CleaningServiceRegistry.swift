@@ -59,7 +59,9 @@ final class CleaningServiceRegistry: @unchecked Sendable {
             .expoCache: ExpoCleaningService(),
             .zedCache: ZedCleaningService(),
             .aiModels: AIModelsCleaningService(),
-            .dotnetSdks: DotnetSdkCleaningService()
+            .dotnetSdks: DotnetSdkCleaningService(),
+            .kotlinNative: KotlinNativeCleaningService(),
+            .dartAnalysis: DartAnalysisCleaningService()
         ]
     }
 }
