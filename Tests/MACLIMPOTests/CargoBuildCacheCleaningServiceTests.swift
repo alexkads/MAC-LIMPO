@@ -65,4 +65,51 @@ final class CargoBuildCacheCleaningServiceTests: XCTestCase {
         let trash = (try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/.Trash")) ?? []
         XCTAssertFalse(trash.contains("00000000000001"), "must not go to the Trash")
     }
+
+    // MARK: - Só com build-dir configurado (#31)
+
+    func testReadsBuildDirFromCargoConfig() {
+        XCTAssertEqual(CargoBuildCacheCleaningService.buildDirValue(
+            inConfig: "[build]\njobs = 4\nbuild-dir = \"{cargo-cache-home}/build/{workspace-path-hash}\" # global\n"),
+            "\"{cargo-cache-home}/build/{workspace-path-hash}\"")
+        XCTAssertEqual(CargoBuildCacheCleaningService.buildDirValue(inConfig: "build.build-dir = \"x\"\n"), "\"x\"")
+        XCTAssertNil(CargoBuildCacheCleaningService.buildDirValue(inConfig: "[target.x]\nbuild-dir = \"x\"\n"))
+        XCTAssertNil(CargoBuildCacheCleaningService.buildDirValue(inConfig: "[build]\n# build-dir = \"x\"\n"))
+    }
+
+    /// Home de outra pessoa, sem `build-dir`: a categoria não aparece.
+    func testHiddenWithoutBuildDir() throws {
+        let home = try makeCargoHome()
+        XCTAssertFalse(CargoBuildCacheCleaningService.isRelevant(home: home.path, environment: [:]))
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".cargo"), withIntermediateDirectories: true)
+        try Data("[build]\njobs = 8\n".utf8).write(to: home.appendingPathComponent(".cargo/config.toml"))
+        XCTAssertFalse(CargoBuildCacheCleaningService.isRelevant(home: home.path, environment: [:]))
+        // build-dir de projeto fora do cache do Cargo não conta.
+        try Data("[build]\nbuild-dir = \"target\"\n".utf8).write(to: home.appendingPathComponent(".cargo/config.toml"))
+        XCTAssertFalse(CargoBuildCacheCleaningService.isRelevant(home: home.path, environment: [:]))
+    }
+
+    func testShownWithBuildDirInConfigOrEnvironment() throws {
+        let home = try makeCargoHome()
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".cargo"), withIntermediateDirectories: true)
+        try Data("[build]\nbuild-dir = \"{cargo-cache-home}/build/{workspace-path-hash}\"\n".utf8)
+            .write(to: home.appendingPathComponent(".cargo/config.toml"))
+        XCTAssertTrue(CargoBuildCacheCleaningService.isRelevant(home: home.path, environment: [:]))
+
+        let other = try makeCargoHome()
+        XCTAssertTrue(CargoBuildCacheCleaningService.isRelevant(
+            home: other.path, environment: ["CARGO_BUILD_BUILD_DIR": "{cargo-cache-home}/build/{workspace-path-hash}"]))
+        // CARGO_HOME próprio, config dentro dele.
+        let cargoHome = other.appendingPathComponent("rust/cargo")
+        try FileManager.default.createDirectory(at: cargoHome, withIntermediateDirectories: true)
+        try Data("build.build-dir = \"\(cargoHome.path)/build/x\"\n".utf8).write(to: cargoHome.appendingPathComponent("config.toml"))
+        XCTAssertTrue(CargoBuildCacheCleaningService.isRelevant(home: other.path, environment: ["CARGO_HOME": cargoHome.path]))
+    }
+
+    /// Pastas deixadas por uma configuração antiga continuam aparecendo: são lixo.
+    func testShownWhenAnOldConfigLeftFoldersBehind() throws {
+        let home = try makeCargoHome()
+        try makeBuildDir("aa/00000000000001", in: home.appendingPathComponent(".cargo"), hoursAgo: 48)
+        XCTAssertTrue(CargoBuildCacheCleaningService.isRelevant(home: home.path, environment: [:]))
+    }
 }

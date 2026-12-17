@@ -11,7 +11,7 @@ final class CleaningServiceRegistry: @unchecked Sendable {
     let services: [CleaningCategory: any CleaningService]
 
     private init() {
-        services = [
+        var services: [CleaningCategory: any CleaningService] = [
             .docker: DockerCleaningService(),
             .devPackages: DevPackagesCleaningService(),
             .tempFiles: TempFilesCleaningService(),
@@ -59,7 +59,15 @@ final class CleaningServiceRegistry: @unchecked Sendable {
             .expoCache: ExpoCleaningService(),
             .zedCache: ZedCleaningService(),
             .aiModels: AIModelsCleaningService(),
-            .dotnetSdks: DotnetSdkCleaningService()
+            .dotnetSdks: DotnetSdkCleaningService(),
+            .kotlinNative: KotlinNativeCleaningService(),
+            .dartAnalysis: DartAnalysisCleaningService()
         ]
+        // Sem `build-dir` no Cargo não há `~/.cargo/build`: a categoria não
+        // aparece nem entra no scan (o `target/` de cada projeto é do Rust Targets).
+        if !CargoBuildCacheCleaningService.isRelevant() {
+            services[.cargoBuildCache] = nil
+        }
+        self.services = services
     }
 }

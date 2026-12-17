@@ -1,11 +1,11 @@
 import Foundation
 
-/// Limpa o `build-dir` do Cargo em `~/.cargo/build/<2 hex>/<14 hex>`
-/// (`build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"`, Cargo
-/// 1.91+): dependências compiladas, incremental e build scripts de todos os
-/// projetos Rust, uma pasta por workspace e por worktree. Costuma ser a maior
-/// pasta do disco (100 GB aqui) e ficava escondida dentro de Rust Targets, que é
-/// sobre as pastas `target/` dos projetos.
+/// Limpa o `build-dir` do Cargo em `~/.cargo/build/<2 hex>/<14 hex>`, que só
+/// existe com `build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"`
+/// (Cargo 1.91+): dependências compiladas, incremental e build scripts de todos
+/// os projetos Rust, uma pasta por workspace e por worktree. Não é o padrão do
+/// Cargo — sem essa configuração tudo isso fica no `target/` de cada projeto
+/// (Rust Targets) e a categoria nem aparece (`isRelevant`).
 ///
 /// Tudo é reconstruído no próximo build. A remoção é definitiva, como num
 /// `cargo clean`: na Lixeira não liberaria espaço. Fica de fora a pasta com build
@@ -23,6 +23,54 @@ final class CargoBuildCacheCleaningService: BaseCleaningService, CleaningService
          idleInterval: TimeInterval = 3600) {
         self.cargoHome = cargoHome
         self.idleInterval = idleInterval
+    }
+
+    /// A categoria só faz sentido com o `build-dir` em `$CARGO_HOME/build`
+    /// configurado — ou com pastas que uma configuração antiga deixou lá.
+    static func isRelevant(home: String = NSHomeDirectory(),
+                           environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        let cargoHome = environment["CARGO_HOME"] ?? (home as NSString).appendingPathComponent(".cargo")
+        if buildDirConfigured(cargoHome: cargoHome, home: home, environment: environment) { return true }
+        return !RustTargetsCleaningService.cargoBuildDirectories(cargoHome: cargoHome).isEmpty
+    }
+
+    /// `build.build-dir` aponta para `$CARGO_HOME/build`? Lido de
+    /// `CARGO_BUILD_BUILD_DIR` ou dos `config.toml` globais, sem rodar o Cargo
+    /// (o registro de categorias monta na abertura do app).
+    static func buildDirConfigured(cargoHome: String, home: String, environment: [String: String]) -> Bool {
+        func pointsToCargoCache(_ value: String) -> Bool {
+            let value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+            if value.hasPrefix("{cargo-cache-home}") { return true }
+            let expanded = value.hasPrefix("~/") ? (home as NSString).appendingPathComponent(String(value.dropFirst(2))) : value
+            return ScanResult.containsPath(expanded, in: (cargoHome as NSString).appendingPathComponent("build"))
+        }
+        if let value = environment["CARGO_BUILD_BUILD_DIR"] { return pointsToCargoCache(value) }
+        let files = Set([cargoHome, (home as NSString).appendingPathComponent(".cargo")]).flatMap { dir in
+            ["config.toml", "config"].map { (dir as NSString).appendingPathComponent($0) }
+        }
+        return files.contains { file in
+            guard let text = try? String(contentsOfFile: file, encoding: .utf8),
+                  let value = buildDirValue(inConfig: text) else { return false }
+            return pointsToCargoCache(value)
+        }
+    }
+
+    /// O valor de `build-dir` na seção `[build]` (ou `build.build-dir` no topo).
+    static func buildDirValue(inConfig text: String) -> String? {
+        var section = ""
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first
+                .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            if line.hasPrefix("[") {
+                section = line.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
+                continue
+            }
+            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2 else { continue }
+            let key = section.isEmpty ? parts[0] : "\(section).\(parts[0])"
+            if key == "build.build-dir" || key == "build.\"build-dir\"" { return parts[1] }
+        }
+        return nil
     }
 
     /// Por que uma pasta fica de fora.

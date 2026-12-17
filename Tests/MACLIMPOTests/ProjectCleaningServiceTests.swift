@@ -114,4 +114,43 @@ final class ProjectCleaningServiceTests: XCTestCase {
         try make(".hidden/api/bin/app.dll")
         XCTAssertEqual(artifacts(), [])
     }
+
+    func testDartGradleKotlinAndJavaScriptCaches() throws {
+        try make("flutter/pubspec.yaml")
+        try make("flutter/.dart_tool/package_config.json")
+        try make("kmp/settings.gradle.kts")
+        try make("kmp/.gradle/9.1/fileHashes/a.bin")
+        try make("kmp/.kotlin/sessions/a")
+        try make("mono/package.json")
+        try make("mono/turbo.json")
+        try make("mono/.turbo/cache/a")
+        try make("ng/angular.json")
+        try make("ng/.angular/cache/a")
+        // Sem o manifesto, a pasta oculta é do usuário e fica.
+        try make("solto/.gradle/a")
+        try make("solto/.dart_tool/a")
+        XCTAssertEqual(
+            artifacts().sorted(),
+            ["flutter/.dart_tool", "kmp/.gradle", "kmp/.kotlin", "mono/.turbo", "ng/.angular"]
+        )
+    }
+
+    /// Com um processo dentro do projeto (daemon do Gradle, analisador do Dart),
+    /// os caches dele ficam.
+    func testIdleOnlyCachesWaitForTheProjectToStop() throws {
+        try make("kmp/settings.gradle")
+        try make("kmp/.gradle/a")
+        try make("kmp/app/node_modules/x/i.js")
+        try make("kmp/app/package.json")
+        let active: Set<String> = [root.appendingPathComponent("kmp").resolvingSymlinksInPath().path]
+        let found = ProjectCleaningService.artifactFolders(under: root.path, activeProjectPaths: active)
+            .map { URL(fileURLWithPath: $0).lastPathComponent }
+        XCTAssertEqual(found, ["node_modules"])
+    }
+
+    func testLsofParsingIgnoresOwnProcessesAndOutsideFolders() {
+        let output = "p10\nfcwd\nn/Users/a/Projects/web\np11\nfcwd\nn/Users/a\np12\nfcwd\nn/Users/a/Projects/api/src\n"
+        let paths = ProjectCleaningService.parseWorkingDirectories(output, under: "/Users/a/Projects", ignoring: [12])
+        XCTAssertEqual(paths, ["/Users/a/Projects/web"])
+    }
 }

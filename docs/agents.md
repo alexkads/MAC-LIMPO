@@ -1,0 +1,68 @@
+# AI agents (MCP)
+
+MAC-LIMPO talks to AI agents through the **Model Context Protocol (MCP)**. Connect it once and Claude Desktop, Claude Code, Cursor, VS Code, Windsurf or any other MCP client can check free space, see what your Node.js, .NET, Swift, Kotlin, Flutter and Rust tooling is taking, and clean caches and build output — always asking you first.
+
+## When the disk gets critical
+
+This is the point of the integration: you don't have to notice the disk is full.
+
+- **Claude Code is warned.** Connecting Claude Code also adds two small hooks to `~/.claude/settings.json`. When a session starts with less than **40 GB** free, or you send a message with less than **15 GB** free (at most once every 30 minutes), Claude gets a note in its context and brings the subject up itself: how much is free, what it can clean in the current project, and what it suggests.
+- **MAC-LIMPO notifies you.** With the app open, it checks the disk every 5 minutes and sends a notification when it gets critical — suggesting you ask Claude if an agent is connected.
+- **A build fails with `No space left on device`?** The agent calls `disk_status` and goes from there.
+
+## Connect
+
+Open MAC-LIMPO from the menu bar → **Settings** → **AI agents** and click **Connect** next to each installed client:
+
+| Client | What MAC-LIMPO changes |
+|---|---|
+| Claude Desktop | Adds `mac-limpo` to `~/Library/Application Support/Claude/claude_desktop_config.json` (your other servers and preferences stay). Restart Claude. |
+| Claude Code | Runs `claude mcp add --scope user mac-limpo …` and adds the disk-warning hooks. New sessions get the tools. |
+| Cursor | `~/.cursor/mcp.json` |
+| VS Code | `~/Library/Application Support/Code/User/mcp.json` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` |
+
+The first time a file is changed, the original is saved next to it as `<file>.mac-limpo-backup`. A file with comments (JSONC) is never rewritten: use **Copy Configuration** and paste it in by hand. **Remove** takes MAC-LIMPO out again (and the hooks, for Claude Code).
+
+Any other client: the server is the app itself with `--mcp`.
+
+```json
+{
+  "mcpServers": {
+    "mac-limpo": {
+      "command": "/Applications/MAC-LIMPO.app/Contents/MacOS/MAC-LIMPO",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+It runs alongside the menu-bar app and exits when the client closes.
+
+## Tools
+
+| Tool | What it does | Deletes? |
+|---|---|---|
+| `disk_status` | Free and total space and a level: ok, low (< 40 GB) or critical (< 15 GB), with advice | No |
+| `dev_environment` | Which ecosystems are installed (Node.js, .NET, Swift & Xcode, Kotlin & Android, Flutter & Dart, Rust), tool versions and how much each one's caches take | No |
+| `list_categories` | Every cleaning category with its id, group, ecosystem and whether it goes to the Trash | No |
+| `scan` | How much each category (or a group) would free | No |
+| `project_artifacts` | Build output inside one project folder: `node_modules`, `.next`, `.turbo`, `.angular`, `bin/obj`, `.build`, `build`, `.gradle`, `.kotlin`, `.dart_tool`, `dist` | No |
+| `clean_project` | Moves those artifacts to the Trash | Yes — to the Trash |
+| `clean` | Cleans the categories it names | Yes |
+
+## Safety
+
+- The cleaning tools are marked *destructive*, so the client asks for your approval before each call.
+- There is no "clean everything": `clean` needs the categories by name. Emptying the Trash and Docker full cleanup aren't available to agents.
+- `clean_project` only takes folders proven by the ecosystem's manifest (`node_modules` next to `package.json`, `.dart_tool` next to `pubspec.yaml`, `.gradle` next to `settings.gradle`…), only inside your home folder, and skips projects a process is using — a dev server, the Gradle daemon, the Dart analyzer. The agent itself doesn't count.
+- Rust `target/` folders aren't part of `clean_project`: the agent runs `cargo clean`, or cleans the *Rust Targets* category.
+- Clients launch the server under their own permissions: without Full Disk Access for the client, categories in protected folders are skipped instead of prompting.
+
+## From the terminal
+
+```bash
+/Applications/MAC-LIMPO.app/Contents/MacOS/MAC-LIMPO --disk-status
+```
+
+Prints the disk state as JSON. With `--hook=session` or `--hook=prompt` it prints only the warning text (or nothing), which is what the Claude Code hooks use.
