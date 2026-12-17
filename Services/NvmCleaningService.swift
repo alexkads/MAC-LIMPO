@@ -1,56 +1,41 @@
 import Foundation
 
-/// Remove versões antigas do Node.js instaladas pelo nvm, preservando a versão
-/// do alias `default` e a mais nova de cada linha major (18.x, 20.x, 22.x…).
-/// Qualquer versão removida pode voltar com `nvm install <versão>`.
-final class NvmCleaningService: PathBasedCleaningService, @unchecked Sendable {
-    init() {
-        super.init(category: .nvmVersions, targets: Self.obsoleteVersionTargets())
+/// Node Versions: versões antigas do Node.js de qualquer gerenciador — nvm
+/// (respeitando `NVM_DIR`), fnm, volta, asdf, mise e n. Em cada um ficam a
+/// versão padrão e a mais nova de cada major (18.x, 20.x, 22.x…); o resto vai
+/// para o Lixo e volta com o `install` do próprio gerenciador.
+///
+/// Os alvos são recalculados a cada scan e limpeza: instalar ou trocar a versão
+/// padrão com o app aberto não deixa a lista velha.
+final class NvmCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
+    let category: CleaningCategory = .nvmVersions
+    private let managers: @Sendable () -> NodeVersionManagers
+    private let useTrash: Bool
+
+    init(managers: @escaping @Sendable () -> NodeVersionManagers = { NodeVersionManagers() }, useTrash: Bool = true) {
+        self.managers = managers
+        self.useTrash = useTrash
     }
 
-    /// Calcula os alvos no launch; paths que deixarem de existir são ignorados
-    /// pelo scan/clean (checagem de `fileExists` na base).
-    static func obsoleteVersionTargets(
-        versionsDir: String = "~/.nvm/versions/node",
-        defaultAliasFile: String = "~/.nvm/alias/default"
-    ) -> [CleanTarget] {
-        let helper = FileSystemHelper.shared
-        let expandedDir = helper.expandPath(versionsDir)
-        guard helper.fileExists(atPath: expandedDir) else { return [] }
-
-        let installed = helper.contentsOfDirectory(atPath: expandedDir)
-            .filter { $0.hasPrefix("v") }
-
-        // Alias default pode ser uma versão exata ("v22.23.2"), um major ("22")
-        // ou algo como "lts/*"/"node" — os dois últimos já ficam protegidos pela
-        // regra de "mais nova de cada major".
-        let defaultAlias = (try? String(
-            contentsOfFile: helper.expandPath(defaultAliasFile),
-            encoding: .utf8
-        ))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-        func numbers(_ version: String) -> [Int] {
-            version.dropFirst().split(separator: ".").map { Int($0) ?? 0 }
-        }
-
-        // Mais nova de cada major
-        var newestPerMajor: [Int: String] = [:]
-        for version in installed {
-            let major = numbers(version).first ?? 0
-            if let current = newestPerMajor[major] {
-                if numbers(version).lexicographicallyPrecedes(numbers(current)) == false {
-                    newestPerMajor[major] = version
-                }
-            } else {
-                newestPerMajor[major] = version
+    /// Versões que podem sair agora, em todos os gerenciadores.
+    static func obsoleteVersionTargets(_ managers: NodeVersionManagers) -> [CleanTarget] {
+        managers.installations().flatMap { installation in
+            NodeVersionManagers.obsoleteVersions(installation).map { version in
+                CleanTarget(version.path,
+                            label: String(localized: "Node \(version.name) (old, \(version.manager.rawValue))"))
             }
         }
+    }
 
-        let protected = Set(newestPerMajor.values)
-        return installed
-            .filter { !protected.contains($0) }
-            .filter { $0 != defaultAlias && $0 != "v\(defaultAlias)" }
-            .sorted()
-            .map { CleanTarget("\(versionsDir)/\($0)", label: "Node \($0) (old)") }
+    private func pathService() -> PathBasedCleaningService {
+        PathBasedCleaningService(category: category, targets: Self.obsoleteVersionTargets(managers()), useTrash: useTrash)
+    }
+
+    func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
+        await pathService().scan(progress: progress)
+    }
+
+    func clean() async -> CleaningResult {
+        await pathService().clean()
     }
 }

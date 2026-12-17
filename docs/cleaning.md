@@ -27,7 +27,7 @@ MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the po
 | **Homebrew** | Clear Homebrew package download cache |
 | **IDE Cache** | Clean JetBrains, VS Code, Cursor caches |
 | **iOS Simulators** | Remove old iOS Simulator devices and data |
-| **Node Versions** | Remove old nvm Node versions (keeps default and newest per major) |
+| **Node Versions** | Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major) |
 | **NuGet Cache** | Clear the global NuGet package cache (restored on dotnet build) |
 | **Playwright** | Remove Playwright browser caches |
 | **pnpm Store** | Clean pnpm package store and dlx/metadata caches |
