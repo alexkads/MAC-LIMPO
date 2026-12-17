@@ -1,28 +1,28 @@
 {
-  "version": "1.3.38",
-  "date": "2026-12-16",
+  "version": "1.3.39",
+  "date": "2026-12-17",
   "important": false,
-  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.38",
+  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.39",
   "notes": {
     "en": {
-      "title": "Redesigned popover, the same in every theme",
+      "title": "MAC-LIMPO talks to Claude and other AI agents, and works on any developer's Mac",
       "changes": [
-        "Opens with how much you can free, a disk bar and the list from largest to smallest; empty categories stay folded at the end.",
-        "Every cleanup goes through Review, which separates what's deleted for good from what goes to the Trash.",
-        "Per-category progress, and a result that shows what's still in the Trash with Empty Trash and Try Again on errors.",
-        "Settings have their own screen; Liquid Glass, Classic, Cyberpunk and Matrix share one layout."
+        "MCP server for Claude Desktop, Claude Code, Cursor, VS Code and Windsurf — connect each one in Settings › AI agents; Claude warns you when the disk gets critical.",
+        "Project folders are discovered (Developer, GitHub, IDE recents…) instead of only ~/Projects, and can be edited in Settings.",
+        "Node Versions covers nvm, fnm, volta, asdf, mise and n; new Kotlin Native and Dart Analysis categories.",
+        "Custom cleaning jobs in the menu, with a gallery of ready-made ones; System Data no longer deletes node_modules."
       ],
-      "why": "The old popover was hard to scan and didn't say what each cleanup really does."
+      "why": "Cleanups that only fit the author's Mac are gone or became optional jobs, so the app works for everyone."
     },
     "pt-BR": {
-      "title": "Popover redesenhado, igual em todos os temas",
+      "title": "MAC-LIMPO conversa com o Claude e outros agentes, e serve para o Mac de qualquer dev",
       "changes": [
-        "Abre com quanto dá para liberar, a barra do disco e a lista do maior para o menor; as categorias vazias ficam recolhidas no fim.",
-        "Toda limpeza passa por Revisar, que separa o que sai de vez do que vai para o Lixo.",
-        "Progresso por categoria e um resultado que mostra o que ainda está no Lixo, com Esvaziar o Lixo e Tentar de novo nos erros.",
-        "Os Ajustes ganharam tela própria; Liquid Glass, Clássico, Cyberpunk e Matrix têm a mesma estrutura."
+        "Servidor MCP para Claude Desktop, Claude Code, Cursor, VS Code e Windsurf — conecte cada um em Ajustes › Agentes de IA; o Claude avisa quando o disco fica crítico.",
+        "As pastas de projeto são descobertas (Developer, GitHub, recentes dos IDEs…), não só ~/Projects, e dá para editar nos Ajustes.",
+        "Node Versions cobre nvm, fnm, volta, asdf, mise e n; categorias novas Kotlin Native e Dart Analysis.",
+        "Jobs de limpeza próprios no menu, com galeria de prontos; o System Data não apaga mais node_modules."
       ],
-      "why": "O popover antigo era difícil de ler e não dizia o que cada limpeza faz de verdade."
+      "why": "Limpezas que só serviam para o Mac do autor saíram ou viraram jobs opcionais, para o app servir a todos."
     }
   }
 }
