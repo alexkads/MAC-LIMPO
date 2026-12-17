@@ -561,8 +561,30 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Communication">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jobs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Jobs">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#project-folders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Project folders
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#project-build-safeguards" class="md-nav__link">
@@ -637,6 +659,34 @@
     
   
     Disk X-Ray
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AI agents (MCP)
   
 
     
@@ -833,8 +883,30 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Communication">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jobs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Jobs">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#project-folders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Project folders
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#project-build-safeguards" class="md-nav__link">
@@ -911,7 +983,7 @@
 
 
 <h1 id="cleaning-categories">Cleaning categories<a class="headerlink" href="#cleaning-categories" title="Permanent link">&para;</a></h1>
-<p>MAC-LIMPO ships <strong>48 cleaning categories</strong>. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or <em>Clean All</em>), after a confirmation.</p>
+<p>MAC-LIMPO ships <strong>50 cleaning categories</strong>. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or <em>Clean All</em>), after a confirmation.</p>
 <div class="admonition tip">
 <p class="admonition-title">Aggressive mode</p>
 <p>Some categories hold back large caches that are expensive to rebuild (local AI models, all unused Docker images, old simulator runtimes, Time Machine local snapshots). Turn on <strong>Aggressive cleaning</strong> in the popover settings to include them.</p>
@@ -930,10 +1002,6 @@
 <td>Remove superseded .NET SDK and runtime patches (keeps newest of each line; asks admin password)</td>
 </tr>
 <tr>
-<td><strong>AI Agents &amp; Test Runs</strong></td>
-<td>Remove old Maestro test runs, Claude Code tool results and superseded Codex and Xcode agent versions</td>
-</tr>
-<tr>
 <td><strong>AI Models</strong></td>
 <td>Remove local AI model caches (Ollama/LM Studio models need aggressive mode)</td>
 </tr>
@@ -950,10 +1018,6 @@
 <td>Clean Postman, Insomnia, Bruno caches and logs</td>
 </tr>
 <tr>
-<td><strong>Azure Tools</strong></td>
-<td>Remove downloaded Azure Functions Core Tools versions</td>
-</tr>
-<tr>
 <td><strong>Bun Cache</strong></td>
 <td>Clear Bun's global install cache</td>
 </tr>
@@ -968,6 +1032,10 @@
 <tr>
 <td><strong>Cypress</strong></td>
 <td>Clean Cypress test data and browser binary cache</td>
+</tr>
+<tr>
+<td><strong>Dart Analysis</strong></td>
+<td>Dart analysis server cache used by Flutter and Dart editors (rebuilt when a project opens)</td>
 </tr>
 <tr>
 <td><strong>Dev Packages</strong></td>
@@ -998,8 +1066,12 @@
 <td>Remove old iOS Simulator devices and data</td>
 </tr>
 <tr>
+<td><strong>Kotlin Native</strong></td>
+<td>Kotlin/Native toolchains and dependencies untouched for 30+ days, and old Kotlin daemon logs (re-downloaded by Gradle)</td>
+</tr>
+<tr>
 <td><strong>Node Versions</strong></td>
-<td>Remove old nvm Node versions (keeps default and newest per major)</td>
+<td>Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major)</td>
 </tr>
 <tr>
 <td><strong>NuGet Cache</strong></td>
@@ -1015,7 +1087,7 @@
 </tr>
 <tr>
 <td><strong>Project Builds</strong></td>
-<td>Clean node_modules, Next.js output, .NET bin/obj, and Swift build products</td>
+<td>Clean node_modules, Next.js output, .NET bin/obj, Swift build products, Gradle/Kotlin (<code>build</code>, <code>.gradle</code>, <code>.kotlin</code>), Flutter (<code>build</code>, <code>.dart_tool</code>) and JS framework caches (<code>.turbo</code>, <code>.angular</code>, <code>.svelte-kit</code>, <code>.nuxt</code>, <code>.parcel-cache</code>)</td>
 </tr>
 <tr>
 <td><strong>pub Cache</strong></td>
@@ -1140,9 +1212,55 @@
 </tr>
 </tbody>
 </table>
+<h2 id="jobs">Jobs<a class="headerlink" href="#jobs" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>What it cleans</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Your Jobs</strong></td>
+<td>Cleanups you set up for this Mac, or that an agent proposed and you approved</td>
+</tr>
+</tbody>
+</table>
+<p>A <strong>job</strong> is a cleanup that only makes sense on some Macs — an app's cache, a
+project's renders, a tool's leftovers — described by you instead of being a
+fixed category. Open <strong>Your jobs → Manage jobs</strong> in the menu: each job says
+where to look (folders, <code>*</code> in a path, name patterns), what may go (older than
+N days, keep the newest N, larger than, only next to a marker file, skip while
+an app is open), how it goes (Trash, for good, or a command run without a
+shell) and when (when you say, weekly, or when free space runs low). It does
+only what its live preview shows, and the preview is redone right before it
+runs. Your whole home, <code>/</code>, <code>~/Library</code>, app data folders (Mail, Messages,
+Keychains, containers…) and personal folders without a filter are refused.</p>
+<p><strong>Ready-made</strong> jobs ship with the app: TikTok LIVE Studio, Agent &amp; test
+leftovers (Maestro runs, simulator builds, tool outputs, replaced agent
+versions) and Azure Functions Core Tools used to be categories — if you had
+them, they're already active, and their old names still work in MCP — plus OBS replays, Unity, Figma and Steam caches. Jobs are JSON files in
+<code>~/Library/Application Support/MAC-LIMPO/jobs</code>, so you can export, share and
+import them. Agents can propose and run jobs over <a href="../agents/#jobs">MCP</a>.</p>
 <p>Something missing? <a href="https://github.com/alexkads/MAC-LIMPO/issues/new?template=feature_request.yml">Suggest a category</a> or <a href="../development/#adding-a-cleaning-category">add one yourself</a>.</p>
+<h3 id="project-folders">Project folders<a class="headerlink" href="#project-folders" title="Permanent link">&para;</a></h3>
+<p>Project Builds, Rust Targets and .NET SDKs look for build output in your
+<strong>project folders</strong>, not in one fixed place. The list starts from the common
+folders that exist on your Mac — <code>~/Projects</code>, <code>~/Developer</code>, <code>~/dev</code>, <code>~/src</code>,
+<code>~/code</code>, <code>~/repos</code>, <code>~/workspace</code>, <code>~/source</code>, <code>~/git</code>, <code>~/Documents/GitHub</code>
+(GitHub Desktop), <code>~/IdeaProjects</code>, <code>~/AndroidStudioProjects</code>, <code>~/StudioProjects</code>,
+<code>~/RiderProjects</code>, <code>~/Sites</code>, <code>~/go/src</code> and <code>~/Desktop</code> — and adds the projects
+other apps already know about: the ones Xcode built (DerivedData), the folders
+opened in VS Code, Cursor, VSCodium and Windsurf, the recent projects of the
+JetBrains IDEs and Android Studio, and Git's <code>safe.directory</code> entries. A folder
+inside another one on the list is scanned once.</p>
+<p><strong>Settings › Project Folders</strong> shows the list with where each folder came from;
+add any folder with <strong>Add Folder…</strong> or remove one with ✕ — your choice is kept.
+Your whole home folder, <code>/</code>, <code>~/Library</code> and system folders can't be added: only
+folders where the usual project markers make sense.</p>
 <h3 id="project-build-safeguards">Project build safeguards<a class="headerlink" href="#project-build-safeguards" title="Permanent link">&para;</a></h3>
-<p>Project Builds scans <code>~/Projects</code> and only offers artifacts larger than 50 MB.
+<p>Project Builds scans the project folders and only offers artifacts larger than 50 MB.
 Next.js output requires a <code>next</code> dependency in <code>package.json</code>; .NET <code>bin</code>/<code>obj</code>
 requires a sibling <code>.csproj</code>, <code>.fsproj</code>, or <code>.vbproj</code>; Swift products require
 <code>Package.swift</code>. Swift checkouts, editable dependencies, and workspace state stay.
@@ -1166,7 +1284,9 @@ their fingerprint is the version, not the file dates. Installed tools (<code>bin
 <code>config.toml</code>, <code>credentials.toml</code>, <code>env</code> and <code>tools/</code> are never touched. The
 workspaces' <code>build-dir</code> (<code>~/.cargo/build/&lt;hash&gt;</code>) is its own category, below.</p>
 <h3 id="cargo-build-cache-cargobuild">Cargo build cache (<code>~/.cargo/build</code>)<a class="headerlink" href="#cargo-build-cache-cargobuild" title="Permanent link">&para;</a></h3>
-<p>With Cargo's <code>build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"</code>
+<p>This category only shows up when your Cargo is set up this way (or an old setup
+left folders there); with Cargo's default, compiled dependencies live in each
+project's <code>target/</code> and Rust Targets covers them. With Cargo's <code>build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"</code>
 (Cargo 1.91+), compiled dependencies, incremental data and build scripts of every
 Rust project live in <code>~/.cargo/build/&lt;2 hex&gt;/&lt;14 hex&gt;</code> — one folder per workspace
 and per worktree, often the largest folder on the disk. Cargo Build Cache measures
@@ -1176,15 +1296,14 @@ with a Cargo build running (its lock is held) or built in the last hour is kept 
 between two builds the lock is free and a session may be compiling there — and is
 listed with the reason in the row's tooltip, outside the total.</p>
 <h3 id="rust-workspaces">Rust workspaces<a class="headerlink" href="#rust-workspaces" title="Permanent link">&para;</a></h3>
-<p>Rust Targets discovers <code>Cargo.toml</code> files recursively under <code>~/Projects</code>, including
-Tauri applications, workspace members and agent worktrees kept in hidden folders
-(<code>.claude/worktrees</code>, <code>.codex/worktrees</code>, <code>.worktrees</code>) and Git worktrees in any
-hidden folder (a checkout whose <code>.git</code> is a file, such as <code>.wt-feature</code>). It also finds Cargo output
-folders by their fingerprint (<code>.rustc_info.json</code> plus Cargo's <code>CACHEDIR.TAG</code>) up to
-five levels inside hidden home folders (installer caches, <code>~/.codex/worktrees/…</code>) and
-in Claude Code scratchpads under <code>/tmp/claude-&lt;uid&gt;</code>. Outputs in agent worktrees and
-scratchpads only count after an hour without a build, since a session may still be
-using them. It asks <code>cargo metadata --no-deps
+<p>Rust Targets discovers <code>Cargo.toml</code> files recursively under the project folders, including
+Tauri applications, workspace members and Git worktrees made by any tool — a
+checkout whose <code>.git</code> is a file — even inside hidden folders (<code>.wt-feature</code>,
+<code>.&lt;tool&gt;/worktrees/&lt;name&gt;</code>). It also finds Cargo output folders by their
+fingerprint (<code>.rustc_info.json</code> plus Cargo's <code>CACHEDIR.TAG</code>) up to five levels
+inside hidden home folders (installer caches, worktrees kept by tools) and in
+<code>/tmp</code>. Outputs in worktrees and in <code>/tmp</code> only count after an hour without a
+build, since a session may still be using them. It asks <code>cargo metadata --no-deps
 --offline</code> for the output directories, from the manifest's directory so that
 project-local Cargo configuration applies. Shared workspace output is counted
 once. All nonempty caches are eligible; the former 50 MB cutoff is removed.

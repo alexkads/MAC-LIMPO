@@ -505,6 +505,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AI agents (MCP)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1491,6 +1519,15 @@ e este projeto adere ao <a href="https://semver.org/lang/pt-BR/">Semantic Versio
 <h2 id="unreleased">[Unreleased]<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="adicionado">✨ Adicionado<a class="headerlink" href="#adicionado" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Jobs de limpeza</strong> (#31): limpezas que só fazem sentido em alguns Macs viram jobs que você monta no menu (<strong>Seus jobs › Gerenciar jobs</strong>): onde procurar (pastas, <code>*</code> no caminho, padrões de nome), o que pode sair (idade, manter os N mais novos, tamanho, só ao lado de um arquivo, pular com um app aberto), como sai (Lixo, de vez ou comando sem shell) e quando (manual, semanal ou com pouco espaço). Só sai o que a prévia mostra, refeita na hora de rodar; a home, <code>~/Library</code>, dados de apps e pastas pessoais sem filtro são recusados. Jobs prontos na galeria e arquivos JSON para exportar e importar.</li>
+<li><strong>Jobs pelo MCP</strong> (#31): <code>jobs_list</code>, <code>templates_list</code>, <code>job_preview</code>, <code>job_propose</code>, <code>job_run</code> e <code>job_history</code>. O agente propõe e você aprova no menu; <code>job_run</code> pede a sua confirmação (com notificação), a menos que você tenha liberado aquele job.</li>
+<li><strong>MAC-LIMPO conversa com agentes de IA (MCP)</strong> (#28): <code>MAC-LIMPO --mcp</code> é um servidor MCP para Claude Desktop, Claude Code, Cursor, VS Code e Windsurf, com as ferramentas <code>disk_status</code>, <code>dev_environment</code>, <code>list_categories</code>, <code>scan</code>, <code>project_artifacts</code>, <code>clean_project</code> e <code>clean</code>. Em <strong>Ajustes → Agentes de IA</strong>, um clique conecta cada cliente instalado (preservando o resto do arquivo, com cópia do original) ou copia a configuração. As ferramentas que apagam são marcadas como destrutivas, <code>clean</code> exige as categorias pelo nome e não esvazia o Lixo, e <code>clean_project</code> só leva para o Lixo pastas provadas pelo manifesto e de projetos parados.</li>
+<li><strong>Disco crítico puxa a conversa</strong>: conectar o Claude Code instala dois hooks que avisam o Claude no início da sessão (menos de 40 GB livres) e nas mensagens (menos de 15 GB, no máximo a cada 30 min) — ele mesmo propõe o que limpar. Com o app aberto, uma notificação avisa quando o disco fica crítico. <code>MAC-LIMPO --disk-status</code> mostra o estado pelo Terminal.</li>
+<li><strong>Seu ambiente dev</strong>: os Ajustes mostram quanto Node.js, .NET, Swift &amp; Xcode, Kotlin &amp; Android, Flutter &amp; Dart e Rust ocupam, e o <code>dev_environment</code> detecta as ferramentas e versões instaladas.</li>
+<li><strong>Kotlin Native</strong> e <strong>Dart Analysis</strong>: categorias novas para o <code>~/.konan</code> do Kotlin Multiplatform (o que ficou 30 dias sem uso) e o cache do analisador do Dart (<code>~/.dartServer</code>). Project Builds passa a reconhecer <code>.dart_tool</code>, <code>.gradle</code>, <code>.kotlin</code>, <code>.turbo</code>, <code>.angular</code>, <code>.svelte-kit</code>, <code>.nuxt</code> e <code>.parcel-cache</code>, sempre com o manifesto ao lado e o projeto parado.</li>
+<li><strong>Node Versions para qualquer gerenciador</strong> (#31): além do nvm (agora respeitando <code>NVM_DIR</code>), entram as versões antigas do fnm, volta, asdf, mise e n, com a mesma regra — fica a padrão de cada um e a mais nova de cada major. A lista é refeita a cada scan, não só quando o app abre.</li>
+<li><strong>Ferramentas achadas como no Terminal</strong> (#31): o app lê uma vez o <code>PATH</code> do seu shell de login (com limite de 5 s) e soma as pastas do rustup, asdf, mise, volta, nvm/fnm, <code>~/.dotnet</code>, fvm/Flutter e Nix. Antes, <code>cargo</code>, <code>node</code> ou <code>dotnet</code> fora do Homebrew não eram achados, e o Rust Targets caía no modo simples.</li>
+<li><strong>Pastas de projeto descobertas, não fixas em <code>~/Projects</code></strong> (#31): Project Builds, Rust Targets e .NET passam a olhar as pastas comuns que existirem (<code>~/Developer</code>, <code>~/Documents/GitHub</code>, <code>~/IdeaProjects</code>, <code>~/AndroidStudioProjects</code>, <code>~/Sites</code>, <code>~/go/src</code>, <code>~/Desktop</code>…) e os projetos que o Xcode, o VS Code/Cursor, os IDEs JetBrains e o <code>safe.directory</code> do git já conhecem. Em <strong>Ajustes › Pastas de Projeto</strong> dá para ver de onde veio cada uma, acrescentar e tirar; a escolha fica guardada. A home inteira, <code>/</code> e <code>~/Library</code> são recusadas. Quem não usava <code>~/Projects</code> via zero nessas categorias.</li>
 <li><strong>Popover redesenhado, igual em todos os temas</strong> (#26): abre respondendo quanto dá para liberar, com a barra do disco dividida em usado, liberável e livre, e a lista do maior para o menor; as categorias vazias ficam recolhidas no fim. Clicar numa categoria mostra as pastas, como ela sai e "Limpar só esta". Limpar passa sempre por <strong>Revisar</strong>, que separa o que sai de vez do que vai para o Lixo e deixa desmarcar; depois vêm o progresso por categoria e o resultado, que mostra quanto ainda está no Lixo (com "Esvaziar o Lixo") e os erros com o motivo e "Tentar de novo". O que está em uso (build rodando) e o que precisa de Acesso Total ao Disco têm seção própria, e os Ajustes ganharam tela própria. Liquid Glass, Clássico, Cyberpunk e Matrix agora têm a mesma estrutura; o tema muda só a aparência.</li>
 <li><strong>Cargo Build Cache</strong>: categoria nova para o <code>~/.cargo/build</code>, o build-dir do Cargo onde ficam as dependências compiladas de todos os projetos Rust (96 GB aqui). Antes ele ficava dentro de Rust Targets, misturado às pastas <code>target/</code>, e quase tudo ficava de fora por proteções (14 dias sem build, cache-fonte das worktrees) — o Disk X-Ray mostrava 109 GB no <code>~/.cargo</code> e o popover quase nada. Agora cada pasta conta no total e sai de vez (na Lixeira não liberaria espaço); só fica a que tem build em andamento ou teve build na última hora, listada na dica com o motivo. Rust Targets volta a cuidar só dos <code>target/</code>.</li>
 <li><strong>Cargo/Rust cobre o <code>~/.cargo</code> inteiro que se regenera</strong>: além de <code>registry/cache</code>, <code>registry/index</code> e <code>git</code>, entram as fontes extraídas dos crates (<code>registry/src</code>, 2,5 GB aqui) e as bases do RustSec (<code>advisory-dbs</code>). Tudo vai para a Lixeira e o Cargo baixa ou extrai de novo; as dependências do registry não recompilam. <code>bin/</code>, <code>config.toml</code>, <code>credentials.toml</code>, <code>env</code> e <code>tools/</code> nunca saem, e o <code>~/.cargo/build</code> continua em Rust Targets, limpo com <code>cargo clean</code> por workspace.</li>
@@ -1530,6 +1567,8 @@ e este projeto adere ao <a href="https://semver.org/lang/pt-BR/">Semantic Versio
 </ul>
 <h3 id="corrigido">🐛 Corrigido<a class="headerlink" href="#corrigido" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Xcode Cache não apaga mais <code>.build</code> de pacotes SwiftPM</strong> (#31): ele procurava <code>.build</code> com <code>find</code> em <code>~/Developer</code>, <code>~/Projects</code> e <code>~/Documents</code> e apagava de vez a pasta inteira, com os checkouts editados das dependências, sem mostrar isso no scan. Os produtos do SwiftPM continuam saindo pelo Project Builds, que leva só <code>debug</code>/<code>release</code> e manda para o Lixo.</li>
+<li><strong>System Data não apaga mais <code>node_modules</code></strong> (#31): ele apagava de vez os <code>node_modules</code> com mais de 100 MB parados há 30 dias em <code>~/Documents</code>, <code>~/Desktop</code>, <code>~/Projects</code> e <code>~/Developer</code>, sem conferir o <code>package.json</code> ao lado nem se o projeto estava em uso, e montava um <code>find</code> com o caminho direto no shell. Esse lixo é do <strong>Project Builds</strong>, que exige o manifesto, pula projeto aberto e manda para o Lixo.</li>
 <li><strong>Rust Targets mostra o <code>~/.cargo/build</code></strong>: worktrees do Git em pasta oculta (<code>RecordarFotos/.wt-vlb-projetor-63</code>) não eram varridas, então o build-dir delas ficava sem dono e só entrava na limpeza depois de 14 dias parado. Agora entram, com a mesma regra das worktrees de agentes (fora se tiveram build na última hora). E o que a categoria guarda de propósito deixou de sumir: a linha mostra "X GB guardados" e a dica lista cada pasta com o motivo (fonte das worktrees novas, worktree com build na última hora, pasta sem projeto encontrado com menos de 14 dias), sem somar ao total.</li>
 <li><strong>Rust Targets com <code>build-dir</code> separado</strong> (Cargo 1.91+, ex. <code>build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"</code>): o <code>target/</code> e o diretório de build (<code>~/.cargo/build/&lt;hash&gt;</code>, onde fica quase todo o peso) viraram um item só por workspace — medidos juntos, limpos por um único <code>cargo clean</code> e pulados se houver build em qualquer um dos dois. Antes cada pasta era um item à parte: um <code>cargo check</code> travava só o build-dir e o <code>target/</code> era apagado no meio do build, e o total contava como livre o build-dir de um build em andamento.</li>
 <li><strong>Temp Files — scratchpads parados no /tmp</strong>: a pasta <code>/tmp/claude-&lt;uid&gt;</code>, onde o Claude Code guarda um scratchpad por sessão, sempre tinha alguma sessão escrevendo e por isso nunca ficava 7 dias parada — um <code>target</code> do Rust abandonado ali (9,5 GB) nunca saía. Agora cada <code>&lt;projeto&gt;/&lt;sessão&gt;</code> é julgada pela própria idade, com as mesmas regras de dono e de socket/FIFO, e vai para a Lixeira.</li>
@@ -1572,6 +1611,9 @@ e este projeto adere ao <a href="https://semver.org/lang/pt-BR/">Semantic Versio
 </ul>
 <h3 id="alterado">🔄 Alterado<a class="headerlink" href="#alterado" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>TikTok LIVE Studio, AI Agents &amp; Test Runs e Azure Tools viraram jobs prontos</strong> (#31): quem tinha algo deles no Mac recebe o job ativo; os nomes antigos continuam valendo no <code>scan</code>/<code>clean</code> do MCP. O Azure passa a cobrir também os pacotes de extensão do Core Tools e as versões antigas da extensão do VS Code.</li>
+<li><strong>Cargo Build Cache só aparece com <code>build-dir</code> configurado</strong> (#31): o <code>~/.cargo/build/&lt;hash&gt;</code> só existe com <code>build.build-dir = "{cargo-cache-home}/…"</code>, que não é o padrão do Cargo. Sem essa configuração (no <code>config.toml</code> ou em <code>CARGO_BUILD_BUILD_DIR</code>) e sem pastas deixadas por ela, a categoria não aparece nem entra no scan.</li>
+<li><strong>Rust Targets entende worktrees de qualquer ferramenta</strong> (#31): vale a worktree do git de verdade (o <code>.git</code> é um arquivo), em qualquer pasta, e não uma lista de nomes de agentes; os targets em <code>/tmp</code> de qualquer ferramenta entram com a mesma proteção de uma hora sem build.</li>
 <li><strong>1.3.26 — versão de teste</strong> da atualização automática: nada muda no app.</li>
 <li><strong>1.3.27 — segundo teste</strong> da atualização automática, já com o pedido do manifesto furando o cache.</li>
 <li><strong>Requisito baixou para macOS 26.6+</strong> (Apple silicon), o mínimo do Xcode 27/Swift 6.4 — o app não usa nada exclusivo do macOS 27. O <code>install.sh</code> confere versão principal e secundária, aponta a atualização gratuita para quem está no 26.0–26.5 e recusa Macs Intel com uma mensagem clara.</li>
