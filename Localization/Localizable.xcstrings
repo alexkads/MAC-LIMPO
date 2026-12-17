@@ -2814,6 +2814,22 @@
         }
       }
     },
+    "Node %@ (old, %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Node %1$@ (old, %2$@)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node %1$@ (antiga, %2$@)"
+          }
+        }
+      }
+    },
     "Node Versions" : {
       "localizations" : {
         "pt-BR" : {
@@ -3220,6 +3236,16 @@
         }
       }
     },
+    "Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove versões antigas do Node do nvm, fnm, volta, asdf, mise e n (mantém a padrão e a mais nova de cada major)"
+          }
+        }
+      }
+    },
     "Remove old iOS Simulator devices and data" : {
       "localizations" : {
         "pt-BR" : {
@@ -3231,6 +3257,7 @@
       }
     },
     "Remove old nvm Node versions (keeps default and newest per major)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
