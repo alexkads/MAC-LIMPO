@@ -100,14 +100,6 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
         ("Simulator dyld cache", "/Library/Developer/CoreSimulator/Caches/dyld")
     ]
 
-    /// Paths adicionais para scan de node_modules e arquivos grandes
-    private let scanOnlyPaths = [
-        ("node_modules folders", "node_modules"),
-        (".npm cache", "~/.npm"),
-        (".yarn cache", "~/.yarn/cache"),
-        ("pip cache", "~/Library/Caches/pip")
-    ]
-
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
         var pathSizes: [String: Int64] = [:]
@@ -414,19 +406,19 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
         // 5. Snapshots locais do Time Machine — só no modo agressivo, com senha
         cleanTimeMachineSnapshotsWithSudo()
 
-        // 6. node_modules antigos
-        cleanNodeModules(errors: &errors, bytesRemoved: &bytesRemoved)
+        // `node_modules` não é daqui: é do Project Builds, que exige o
+        // `package.json` ao lado, pula projeto em uso e manda para o Lixo.
 
-        // 7. Swift build cache
+        // 6. Swift build cache
         cleanSwiftBuildCache(errors: &errors, bytesRemoved: &bytesRemoved)
 
-        // 8. Application Support grandes (NOVO)
+        // 7. Application Support grandes (NOVO)
         cleanApplicationSupport(errors: &errors, bytesRemoved: &bytesRemoved)
 
-        // 9. Força purge de espaço purgeable (NOVO)
+        // 8. Força purge de espaço purgeable (NOVO)
         forcePurgeableSpace(errors: &errors, bytesRemoved: &bytesRemoved)
 
-        // 10. Caches root-owned (modo agressivo; um único prompt de senha)
+        // 9. Caches root-owned (modo agressivo; um único prompt de senha)
         cleanRootOwnedCaches(errors: &errors, bytesRemoved: &bytesRemoved)
     }
 
@@ -622,45 +614,6 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
 
         for command in cacheCleanCommands {
             _ = shell.execute(command)
-        }
-    }
-
-    // MARK: - node_modules Cleanup
-
-    private func cleanNodeModules(errors _: inout [String], bytesRemoved: inout Int64) {
-        // Procura node_modules em diretórios comuns
-        let searchPaths = [
-            fileHelper.expandPath("~/Projects"),
-            fileHelper.expandPath("~/Developer"),
-            fileHelper.expandPath("~/Documents"),
-            fileHelper.expandPath("~/Desktop")
-        ]
-
-        for basePath in searchPaths {
-            if !fileHelper.fileExists(atPath: basePath) {
-                continue
-            }
-
-            // Usa find para localizar node_modules modificados há mais de 30 dias
-            let findCmd = "find \(basePath) -name 'node_modules' -type d -mtime +30 2>/dev/null"
-            let result = shell.execute(findCmd)
-
-            if result.exitCode == 0, !result.output.isEmpty {
-                let paths = result.output.components(separatedBy: "\n")
-                    .filter { !$0.isEmpty }
-
-                for path in paths {
-                    let size = fileHelper.sizeOfDirectory(atPath: path)
-                    if size > 100_000_000 { // Apenas >100MB
-                        do {
-                            try fileHelper.removeItem(atPath: path)
-                            bytesRemoved += size
-                        } catch {
-                            // Silencia erros de permissão
-                        }
-                    }
-                }
-            }
         }
     }
 
