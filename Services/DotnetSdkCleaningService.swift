@@ -209,8 +209,15 @@ final class DotnetSdkCleaningService: BaseCleaningService, CleaningService, @unc
 
     // MARK: - Projetos e workloads (disco)
 
-    /// Pastas onde costumam ficar os projetos.
-    private let projectRoots = ["~/Projects", "~/Developer", "~/dev", "~/src", "~/code", "~/repos", "~/workspace", "~/source"]
+    /// Pastas de projeto: as mesmas do Project Builds (`ProjectRoots`), a menos
+    /// que um teste fixe outras.
+    private let fixedProjectRoots: [String]?
+
+    init(projectRoots: [String]? = nil) {
+        fixedProjectRoots = projectRoots
+    }
+
+    private var projectRoots: [String] { fixedProjectRoots ?? ProjectRoots.current() }
     private static let skippedFolders: Set<String> = [
         "node_modules", ".git", "bin", "obj", ".build", "target", "Pods", "DerivedData",
         "build", "dist", ".venv", "vendor", ".next", ".nuget"

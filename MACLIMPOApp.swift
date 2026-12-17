@@ -14,6 +14,17 @@ struct MACLIMPOApp: App {
         if let answer = PermissionsHelper.fullDiskAccessProbeAnswer(arguments: CommandLine.arguments) {
             exit(answer ? 0 : 1)
         }
+        // `MAC-LIMPO --mcp`: servidor MCP por stdio para agentes de IA (Claude
+        // Desktop, Claude Code, Cursor, VS Code). Sem barra de menus nem
+        // instância única: convive com o app aberto e sai quando o cliente fecha.
+        if CommandLine.arguments.contains(MCPServer.argument) {
+            MCPServer.runStdioAndExit()
+        }
+        // `MAC-LIMPO --disk-status [--hook=session|prompt]`: estado do disco, e o
+        // aviso que o hook do Claude Code põe na conversa quando falta espaço.
+        if CommandLine.arguments.contains(ClaudeHooks.marker) {
+            DiskPressure.runCommandAndExit(arguments: CommandLine.arguments)
+        }
     }
 
     var body: some Scene {
@@ -64,6 +75,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Grava a pilha em ~/Library/Logs/MAC-LIMPO quando a thread principal
         // trava, para investigar congelamentos que o macOS não registra.
         HangWatchdog.shared.start()
+        // Disco crítico: notifica e lembra que o Claude pode conversar com o app.
+        AgentConnector.shared.refresh()
+        DiskPressureMonitor.shared.start()
         // Desenvolvimento: MACLIMPO_FORCE_HANG=<segundos> trava a main de propósito
         // (testa o vigia).
         if let seconds = Double(ProcessInfo.processInfo.environment["MACLIMPO_FORCE_HANG"] ?? "") {
@@ -127,7 +141,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             )
             // O cacheDisplay não desenha o fundo da janela (é do frame view);
             // o fundo vai na própria hierarquia para o retrato não sair branco.
-            window.contentView = NSHostingView(rootView: MenuBarView().background(Color(nsColor: .windowBackgroundColor)))
+            window
+                .contentView = NSHostingView(rootView: MenuBarView().background(Color(nsColor: .windowBackgroundColor)))
             window.appearance = NSApp.appearance
             window.backgroundColor = .windowBackgroundColor
             window.isOpaque = true
@@ -248,13 +263,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     /// O ícone da barra de menus; com versão nova, ganha um ponto no canto
     /// (recortado do símbolo para continuar legível como imagem modelo).
     static func statusImage(badged: Bool) -> NSImage? {
-        guard let symbol = NSImage(systemSymbolName: "trash.circle.fill", accessibilityDescription: "MAC-LIMPO") else { return nil }
+        guard let symbol = NSImage(systemSymbolName: "trash.circle.fill", accessibilityDescription: "MAC-LIMPO")
+        else { return nil }
         guard badged else { return symbol }
         let size = symbol.size
         let image = NSImage(size: size, flipped: false) { rect in
             symbol.draw(in: rect)
-            let dot = NSRect(x: rect.maxX - size.width * 0.42, y: rect.maxY - size.height * 0.42,
-                             width: size.width * 0.42, height: size.height * 0.42)
+            let dot = NSRect(
+                x: rect.maxX - size.width * 0.42,
+                y: rect.maxY - size.height * 0.42,
+                width: size.width * 0.42,
+                height: size.height * 0.42
+            )
             NSGraphicsContext.current?.compositingOperation = .clear
             NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
             NSGraphicsContext.current?.compositingOperation = .sourceOver
@@ -327,9 +347,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         let (width, height) = (min(image.width, rep.pixelsWide - left), min(image.height, rep.pixelsHigh - top))
         guard width > 0, height > 0 else { return }
         var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        guard let context = CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8,
-                                      bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        guard let context = CGContext(
+            data: &pixels,
+            width: image.width,
+            height: image.height,
+            bitsPerComponent: 8,
+            bytesPerRow: image.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return }
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         let background = metal.snapshotBackground
         let target = [UInt8(background.r * 255), UInt8(background.g * 255), UInt8(background.b * 255)]
@@ -370,9 +396,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
               case let view = content.superview ?? content,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
-        // O `cacheDisplay` não enxerga camadas Metal (mapa 3D): onde a captura
-        // ficou com a cor de fundo do mapa, entra a mesma imagem desenhada fora da
-        // tela — o que está por cima (bandeiras, contornos) fica.
+        /// O `cacheDisplay` não enxerga camadas Metal (mapa 3D): onde a captura
+        /// ficou com a cor de fundo do mapa, entra a mesma imagem desenhada fora da
+        /// tela — o que está por cima (bandeiras, contornos) fica.
         func compose(_ node: NSView) {
             if let metal = node as? MetalSnapshotting { fill(rep, from: metal, in: view) }
             node.subviews.forEach(compose)

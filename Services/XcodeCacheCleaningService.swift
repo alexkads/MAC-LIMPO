@@ -210,11 +210,8 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
         filesRemoved += simResult.filesRemoved
         errors.append(contentsOf: simResult.errors)
 
-        // 3. Limpar Swift Package Manager build artifacts em projetos
-        let spmResult = await cleanSwiftPMBuildArtifacts()
-        bytesRemoved += spmResult.bytesRemoved
-        filesRemoved += spmResult.filesRemoved
-        errors.append(contentsOf: spmResult.errors)
+        // Os `.build` dos pacotes SwiftPM são do Project Builds: lá só saem os
+        // produtos (debug/release), nunca checkouts editados, e vão para o Lixo.
 
         let executionTime = Date().timeIntervalSince(startTime)
 
@@ -279,53 +276,6 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
 
         if filesRemoved > 0 {
             logger.log("Removidos \(filesRemoved) simuladores antigos", level: .info)
-        }
-
-        return (bytesRemoved, filesRemoved, errors)
-    }
-
-    /// Limpar build artifacts do Swift Package Manager em diretórios de projetos
-    private func cleanSwiftPMBuildArtifacts() async -> (bytesRemoved: Int64, filesRemoved: Int, errors: [String]) {
-        var bytesRemoved: Int64 = 0
-        var filesRemoved = 0
-        var errors: [String] = []
-
-        // Procurar por diretórios .build em locais comuns
-        let searchPaths = [
-            fileHelper.expandPath("~/Developer"),
-            fileHelper.expandPath("~/Projects"),
-            fileHelper.expandPath("~/Documents")
-        ]
-
-        logger.log("Procurando por artifacts de build do Swift PM...", level: .info)
-
-        for searchPath in searchPaths {
-            guard fileHelper.fileExists(atPath: searchPath) else { continue }
-
-            // Usar find para localizar diretórios .build
-            let findCommand = "find '\(searchPath)' -type d -name '.build' -maxdepth 5 2>/dev/null"
-            let result = await ShellExecutor.shared.executeAsync(findCommand)
-            if !result.output.isEmpty {
-                let buildDirs = result.output.components(separatedBy: "\n").filter { !$0.isEmpty }
-
-                for buildDir in buildDirs {
-                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: buildDir)
-                    do {
-                        try fileHelper.removeItem(atPath: buildDir)
-                        bytesRemoved += size
-                        filesRemoved += 1
-                        logger.log("Removido diretório .build: \(buildDir)", level: .debug)
-                    } catch {
-                        let errorMsg = String(localized: "Failed to remove \(buildDir): \(error.localizedDescription)")
-                        errors.append(errorMsg)
-                        logger.log(errorMsg, level: .error)
-                    }
-                }
-            }
-        }
-
-        if filesRemoved > 0 {
-            logger.log("Removidos \(filesRemoved) diretórios .build do Swift PM", level: .info)
         }
 
         return (bytesRemoved, filesRemoved, errors)

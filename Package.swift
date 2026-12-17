@@ -66,6 +66,8 @@ let package = Package(
                 "MACLIMPOApp.swift",
                 "Models/CleaningCategory.swift",
                 "Models/CleaningResult.swift",
+                "Models/NodeVersionManagers.swift",
+                "Models/ProjectRoots.swift",
                 "Models/CleaningOptions.swift",
                 "Models/Theme.swift",
                 "Models/DiskXRay.swift",
@@ -134,6 +136,13 @@ let package = Package(
                 "Services/ZedCleaningService.swift",
                 "Services/AIModelsCleaningService.swift",
                 "Services/DotnetSdkCleaningService.swift",
+                "Services/KotlinNativeCleaningService.swift",
+                "Services/DartAnalysisCleaningService.swift",
+                // Ambiente dev e agentes de IA (MCP)
+                "Models/DevEcosystem.swift",
+                "Services/MCPServer.swift",
+                "Services/AgentConnector.swift",
+                "Services/DiskPressure.swift",
                 // ViewModels
                 "ViewModels/DiskXRayViewModel.swift",
                 // Views
@@ -150,9 +159,11 @@ let package = Package(
                 "Views/Popover/CleaningScreen.swift",
                 "Views/Popover/ResultScreen.swift",
                 "Views/Popover/SettingsScreen.swift",
+                "Views/Popover/ProjectFoldersSection.swift",
                 // Utilities
                 "Utilities/FileSystemHelper.swift",
                 "Utilities/ShellExecutor.swift",
+                "Utilities/ToolPaths.swift",
                 "Utilities/PermissionsHelper.swift",
                 "Utilities/NSAlert+MenuBar.swift",
                 "Utilities/AsyncSemaphore.swift",

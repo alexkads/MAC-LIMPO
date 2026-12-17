@@ -70,7 +70,24 @@
         }
       }
     },
+    "%@ (%@) — built in the last hour, may still be in use" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — built in the last hour, may still be in use"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — build na última hora, pode estar em uso"
+          }
+        }
+      }
+    },
     "%@ (%@) — worktree built in the last hour" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -206,6 +223,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ está no Lixo — esvazie para recuperar o espaço."
+          }
+        }
+      }
+    },
+    "%@ isn't plain JSON (it may have comments). Use Copy Configuration and paste it in by hand." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não é JSON puro (pode ter comentários). Use Copiar Configuração e cole à mão."
           }
         }
       }
@@ -476,6 +503,16 @@
         }
       }
     },
+    "AI agents" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agentes de IA"
+          }
+        }
+      }
+    },
     "API Tools" : {
       "localizations" : {
         "pt-BR" : {
@@ -522,6 +559,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tamanho Real (⌘0)"
+          }
+        }
+      }
+    },
+    "Add" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar"
+          }
+        }
+      }
+    },
+    "Add Folder…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar Pasta…"
+          }
+        }
+      }
+    },
+    "Added by you" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionada por você"
           }
         }
       }
@@ -976,6 +1043,26 @@
         }
       }
     },
+    "Choose a folder that exists." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma pasta que exista."
+          }
+        }
+      }
+    },
+    "Choose a folder where your projects live" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma pasta onde ficam os seus projetos"
+          }
+        }
+      }
+    },
     "Choose what to scan" : {
       "localizations" : {
         "pt-BR" : {
@@ -1155,7 +1242,18 @@
         }
       }
     },
+    "Clean Node, Next.js, .NET, Swift, Gradle/Kotlin, and Flutter project build artifacts" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpa artefatos de build de projetos Node, Next.js, .NET, Swift, Gradle/Kotlin e Flutter"
+          }
+        }
+      }
+    },
     "Clean Node, Next.js, .NET, and Swift project build artifacts" : {
+      "extractionState" : "stale",
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
@@ -1531,12 +1629,62 @@
         }
       }
     },
+    "Common folder" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasta comum"
+          }
+        }
+      }
+    },
     "Communication" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comunicação"
+          }
+        }
+      }
+    },
+    "Configuration copied. Paste it into your MCP client's settings." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuração copiada. Cole nos ajustes do seu cliente MCP."
+          }
+        }
+      }
+    },
+    "Connect" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar"
+          }
+        }
+      }
+    },
+    "Connected" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectado"
+          }
+        }
+      }
+    },
+    "Connected · warned when the disk runs low" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectado · avisado quando o disco fica baixo"
           }
         }
       }
@@ -1557,6 +1705,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copiar Comando"
+          }
+        }
+      }
+    },
+    "Copy Configuration" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar Configuração"
           }
         }
       }
@@ -1647,6 +1805,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cypress"
+          }
+        }
+      }
+    },
+    "Dart Analysis" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Análise do Dart"
+          }
+        }
+      }
+    },
+    "Dart analysis server cache used by Flutter and Dart editors (rebuilt when a project opens)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache do servidor de análise do Dart usado pelos editores de Flutter e Dart (refeito quando um projeto abre)"
           }
         }
       }
@@ -1747,6 +1925,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disk X-Ray — MAC-LIMPO"
+          }
+        }
+      }
+    },
+    "Disk almost full — %@ free" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco quase cheio — %@ livres"
           }
         }
       }
@@ -2399,6 +2587,16 @@
         }
       }
     },
+    "Git safe.directory" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "safe.directory do Git"
+          }
+        }
+      }
+    },
     "Give Full Disk Access to measure it" : {
       "localizations" : {
         "pt-BR" : {
@@ -2579,6 +2777,16 @@
         }
       }
     },
+    "JSON for any other MCP client" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON para qualquer outro cliente MCP"
+          }
+        }
+      }
+    },
     "Kept on purpose · comes back on its own when it's free" : {
       "localizations" : {
         "pt-BR" : {
@@ -2595,6 +2803,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardados, fora do total:"
+          }
+        }
+      }
+    },
+    "Kotlin Native" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kotlin Native"
+          }
+        }
+      }
+    },
+    "Kotlin/Native toolchains and dependencies untouched for 30+ days, and old Kotlin daemon logs (re-downloaded by Gradle)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toolchains e dependências do Kotlin/Native sem uso há mais de 30 dias e logs antigos do daemon do Kotlin (o Gradle baixa de novo)"
           }
         }
       }
@@ -2635,6 +2863,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir ao Iniciar Sessão"
+          }
+        }
+      }
+    },
+    "Let Claude and other AI agents check free space and clean caches and build output through MAC-LIMPO — they always ask you first. When the disk gets critical, Claude Code is warned and brings it up." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deixe o Claude e outros agentes de IA verem o espaço livre e limparem caches e builds pelo MAC-LIMPO — eles sempre perguntam antes. Quando o disco fica crítico, o Claude Code é avisado e puxa o assunto."
           }
         }
       }
@@ -2709,6 +2947,26 @@
         }
       }
     },
+    "MAC-LIMPO added to %@. Restart it to load the tools." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MAC-LIMPO adicionado ao %@. Reabra-o para carregar as ferramentas."
+          }
+        }
+      }
+    },
+    "MAC-LIMPO added to Claude Code. New sessions get the tools, and Claude is warned when the disk runs low." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MAC-LIMPO adicionado ao Claude Code. As sessões novas ganham as ferramentas, e o Claude é avisado quando o disco fica baixo."
+          }
+        }
+      }
+    },
     "MAC-LIMPO found %@ of potentially reclaimable space across %lld categories." : {
       "localizations" : {
         "en" : {
@@ -2777,6 +3035,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O MAC-LIMPO precisa do Acesso Total ao Disco para limpar todas as áreas do sistema e liberar o máximo de espaço.\n\nSem essa permissão: ~5–40 GB liberados\nCom essa permissão: ~50–200 GB liberados\n\nQuer abrir os Ajustes do Sistema para ativá-la?"
+          }
+        }
+      }
+    },
+    "MAC-LIMPO removed from %@." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MAC-LIMPO removido do %@."
           }
         }
       }
@@ -3118,6 +3386,16 @@
         }
       }
     },
+    "No project folders found. Add the folder where your code lives." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma pasta de projeto encontrada. Adicione a pasta onde fica o seu código."
+          }
+        }
+      }
+    },
     "No update server answered. Check your internet connection." : {
       "localizations" : {
         "pt-BR" : {
@@ -3128,12 +3406,38 @@
         }
       }
     },
+    "Node %@ (old, %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Node %1$@ (old, %2$@)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node %1$@ (antiga, %2$@)"
+          }
+        }
+      }
+    },
     "Node Versions" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Versões do Node"
+          }
+        }
+      }
+    },
+    "Not connected" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não conectado"
           }
         }
       }
@@ -3278,6 +3582,26 @@
         }
       }
     },
+    "Open MAC-LIMPO to free space, or ask Claude: it can talk to MAC-LIMPO." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra o MAC-LIMPO para liberar espaço, ou peça ao Claude: ele conversa com o MAC-LIMPO."
+          }
+        }
+      }
+    },
+    "Open MAC-LIMPO to free space. In Settings → AI agents, connect Claude so it can help." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra o MAC-LIMPO para liberar espaço. Em Ajustes → Agentes de IA, conecte o Claude para ele ajudar."
+          }
+        }
+      }
+    },
     "Open System Settings" : {
       "localizations" : {
         "pt-BR" : {
@@ -3384,6 +3708,16 @@
         }
       }
     },
+    "Points to another copy of MAC-LIMPO" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aponta para outra cópia do MAC-LIMPO"
+          }
+        }
+      }
+    },
     "Preparing…" : {
       "localizations" : {
         "pt-BR" : {
@@ -3400,6 +3734,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Builds de Projetos"
+          }
+        }
+      }
+    },
+    "Project Builds, Rust Targets and .NET look for build output here. Found from common folders and the projects Xcode, VS Code and JetBrains IDEs opened." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project Builds, Rust Targets e .NET procuram saídas de build aqui. Vêm das pastas comuns e dos projetos abertos no Xcode, VS Code e IDEs JetBrains."
+          }
+        }
+      }
+    },
+    "Project Folders" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastas de Projeto"
           }
         }
       }
@@ -3464,6 +3818,56 @@
         }
       }
     },
+    "Recent in JetBrains IDEs" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente nos IDEs JetBrains"
+          }
+        }
+      }
+    },
+    "Recent in VS Code" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente no VS Code"
+          }
+        }
+      }
+    },
+    "Recent in Xcode" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente no Xcode"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover"
+          }
+        }
+      }
+    },
+    "Remove %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirar %@"
+          }
+        }
+      }
+    },
     "Remove Notion asset cache and GPU caches" : {
       "localizations" : {
         "pt-BR" : {
@@ -3524,6 +3928,16 @@
         }
       }
     },
+    "Remove from project folders" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirar das pastas de projeto"
+          }
+        }
+      }
+    },
     "Remove local AI model caches (Ollama/LM Studio models need aggressive mode)" : {
       "localizations" : {
         "pt-BR" : {
@@ -3554,6 +3968,16 @@
         }
       }
     },
+    "Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove versões antigas do Node do nvm, fnm, volta, asdf, mise e n (mantém a padrão e a mais nova de cada major)"
+          }
+        }
+      }
+    },
     "Remove old iOS Simulator devices and data" : {
       "localizations" : {
         "pt-BR" : {
@@ -3565,6 +3989,7 @@
       }
     },
     "Remove old nvm Node versions (keeps default and newest per major)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
@@ -4154,6 +4579,16 @@
         }
       }
     },
+    "System folders can't be project folders." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastas do sistema não podem ser pastas de projeto."
+          }
+        }
+      }
+    },
     "Temp Files" : {
       "localizations" : {
         "pt-BR" : {
@@ -4190,6 +4625,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O Lixo não é esvaziado — esvazie depois para recuperar esse espaço."
+          }
+        }
+      }
+    },
+    "The claude command wasn't found." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O comando claude não foi encontrado."
           }
         }
       }
@@ -4562,6 +5007,26 @@
         }
       }
     },
+    "Your dev stack" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seu ambiente dev"
+          }
+        }
+      }
+    },
+    "Your whole home folder is too broad: choose the folder where your projects live." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pasta de início inteira é ampla demais: escolha a pasta onde ficam os seus projetos."
+          }
+        }
+      }
+    },
     "Zed Cache" : {
       "localizations" : {
         "pt-BR" : {
@@ -4840,6 +5305,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "yarn cache clean falhou: %@"
+          }
+        }
+      }
+    },
+    "~/Library holds app data, not projects: its caches have their own categories." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/Library guarda dados de apps, não projetos: os caches dela têm categorias próprias."
           }
         }
       }

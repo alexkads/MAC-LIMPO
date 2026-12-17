@@ -97,7 +97,7 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         )
     }
 
-    /// Scratchpads do Claude Code: só os parados há mais de uma hora entram.
+    /// Targets na pasta temporária (de qualquer ferramenta): só os parados há mais de uma hora entram.
     func testScratchpadTargetsNeedToBeIdle() throws {
         let tmp = try makeHome()
         let claude = tmp.appendingPathComponent("claude-501")
@@ -110,32 +110,60 @@ final class RustTargetsCleaningServiceTests: XCTestCase {
         }
         let projects = try makeHome()
         let service = RustTargetsCleaningService(useTrash: false, projectRoot: projects.path, home: projects.path,
-                                                 agentTempRoot: claude.path)
+                                                 tempRoot: tmp.path)
 
         let found = service.discoverTargetDirectories().map(\.path)
 
         let canonical = claude.resolvingSymlinksInPath().path
         XCTAssertEqual(found, [canonical + "/proj/s1/scratchpad/target"])
+        _ = tmp
     }
 
-    func testWorktreeManifestsInsideHiddenAgentFoldersAreDiscovered() throws {
+    /// Worktrees do git de qualquer ferramenta, guardadas em pasta oculta do
+    /// projeto: o que conta é o `.git` ser arquivo, não o nome da pasta.
+    func testGitWorktreesInsideHiddenFoldersAreDiscoveredWhateverTheTool() throws {
         let root = try makeHome()
-        for path in ["app/Cargo.toml", "app/.claude/worktrees/feat/Cargo.toml", "app/.codex/worktrees/x/Cargo.toml",
-                     "app/.hidden/Cargo.toml"] {
+        for path in ["app/Cargo.toml", "app/.claude/worktrees/feat/Cargo.toml", "app/.mytool/trees/x/Cargo.toml",
+                     "app/.wt-fix/Cargo.toml", "app/.hidden/Cargo.toml", "app/.notatree/sub/Cargo.toml"] {
             let url = root.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("[package]\n".utf8).write(to: url)
+        }
+        for worktree in ["app/.claude/worktrees/feat", "app/.mytool/trees/x", "app/.wt-fix"] {
+            try Data("gitdir: /elsewhere\n".utf8).write(to: root.appendingPathComponent("\(worktree)/.git"))
         }
         let canonical = root.resolvingSymlinksInPath().path
 
         XCTAssertEqual(Set(RustTargetsCleaningService.projectManifests(under: root.path)), [
             canonical + "/app/Cargo.toml",
             canonical + "/app/.claude/worktrees/feat/Cargo.toml",
-            canonical + "/app/.codex/worktrees/x/Cargo.toml"
+            canonical + "/app/.mytool/trees/x/Cargo.toml",
+            canonical + "/app/.wt-fix/Cargo.toml"
         ])
         XCTAssertTrue(RustTargetsCleaningService.isInsideWorktreeContainer(
-            canonical + "/app/.claude/worktrees/feat/target", under: canonical))
+            canonical + "/app/.mytool/trees/x/target", under: canonical))
         XCTAssertFalse(RustTargetsCleaningService.isInsideWorktreeContainer(canonical + "/app/target", under: canonical))
+        XCTAssertFalse(RustTargetsCleaningService.isInsideWorktreeContainer(
+            canonical + "/app/.notatree/sub/target", under: canonical), "nome de pasta não basta")
+    }
+
+    /// Target de uma worktree comum (fora de pasta oculta) com build recente
+    /// fica guardado; o do checkout principal não precisa dessa proteção.
+    func testRecentBuildInAnyWorktreeIsKept() throws {
+        let root = try makeHome()
+        try write("repo/Cargo.toml", "irrelevant", in: root)
+        try write("repo-feature/Cargo.toml", "irrelevant", in: root)
+        try Data("gitdir: /elsewhere\n".utf8).write(to: root.appendingPathComponent("repo-feature/.git"))
+        try makeFolder("repo/target", in: root, tag: cargoTag, rustcInfo: true)
+        try makeFolder("repo-feature/target", in: root, tag: cargoTag, rustcInfo: true)
+        let service = RustTargetsCleaningService(useTrash: false, projectRoot: root.path, home: root.path,
+                                                 tempRoot: root.appendingPathComponent("tmp").path,
+                                                 cargoEnvironment: ["CARGO_HOME": try makeHome().path, "PATH": "/nonexistent"])
+        let discovery = service.discover()
+        XCTAssertEqual(discovery.plans.map { ($0.path as NSString).lastPathComponent }, ["target"])
+        XCTAssertTrue(discovery.plans[0].path.hasSuffix("/repo/target"))
+        XCTAssertEqual(discovery.kept.map(\.displayName), ["repo-feature/target"])
+        XCTAssertEqual(discovery.kept.first?.reason, .recentWorktreeBuild)
     }
 
     func testDoesNotFollowSymlinksOutOfHiddenFolders() throws {

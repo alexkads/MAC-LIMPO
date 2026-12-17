@@ -64,7 +64,7 @@ More in the [installation guide](https://alexkads.github.io/MAC-LIMPO/install/).
 
 **48 cleaning categories**, grouped and measured before anything is removed:
 
-- **Development** — Xcode DerivedData and archives, iOS simulators, Docker images/build cache, `node_modules`, Rust `target/` and the Cargo build cache (`~/.cargo/build`), Cargo, Go, pnpm, Bun, npm/pip, NuGet, Dart/Flutter pub, Android SDK, .NET SDKs, old Node versions (nvm), IDE caches (VS Code, Cursor, JetBrains, Zed), Playwright, Cypress, Expo, local AI models.
+- **Development** — Xcode DerivedData and archives, iOS simulators, Docker images/build cache, `node_modules`, Rust `target/` and the Cargo build cache (`~/.cargo/build`), Cargo, Go, pnpm, Bun, npm/pip, NuGet, Dart/Flutter pub, Android SDK, .NET SDKs, old Node versions (nvm, fnm, volta, asdf, mise, n), IDE caches (VS Code, Cursor, JetBrains, Zed), Playwright, Cypress, Expo, local AI models.
 - **System** — logs, temporary files, `/var/folders`, app caches, Trash, System Data.
 - **Apps & browsers** — Safari/Chrome/Firefox caches, Spotify, Adobe, Notion, creative apps, leftovers of uninstalled apps.
 - **Communication** — Slack, Messages and Mail attachments, WhatsApp/Teams/Discord caches.

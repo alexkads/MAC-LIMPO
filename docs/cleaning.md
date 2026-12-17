@@ -1,6 +1,6 @@
 # Cleaning categories
 
-MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or *Clean All*), after a confirmation.
+MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the popover shows how much it would free — and only cleaned when you click it (or *Clean All*), after a confirmation.
 
 !!! tip "Aggressive mode"
     Some categories hold back large caches that are expensive to rebuild (local AI models, all unused Docker images, old simulator runtimes, Time Machine local snapshots). Turn on **Aggressive cleaning** in the popover settings to include them.
@@ -20,6 +20,7 @@ MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the po
 | **Cargo Build Cache** | Cargo's shared build cache in `~/.cargo/build`, rebuilt on the next build (permanent removal) |
 | **Cargo/Rust** | Clean Rust/Cargo build cache and registry |
 | **Cypress** | Clean Cypress test data and browser binary cache |
+| **Dart Analysis** | Dart analysis server cache used by Flutter and Dart editors (rebuilt when a project opens) |
 | **Dev Packages** | Clear npm, pip, brew, and cargo caches |
 | **Docker** | Remove unused containers, images, and volumes |
 | **Expo Cache** | Clear Expo Go, APK, and simulator app caches |
@@ -27,11 +28,12 @@ MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the po
 | **Homebrew** | Clear Homebrew package download cache |
 | **IDE Cache** | Clean JetBrains, VS Code, Cursor caches |
 | **iOS Simulators** | Remove old iOS Simulator devices and data |
-| **Node Versions** | Remove old nvm Node versions (keeps default and newest per major) |
+| **Kotlin Native** | Kotlin/Native toolchains and dependencies untouched for 30+ days, and old Kotlin daemon logs (re-downloaded by Gradle) |
+| **Node Versions** | Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major) |
 | **NuGet Cache** | Clear the global NuGet package cache (restored on dotnet build) |
 | **Playwright** | Remove Playwright browser caches |
 | **pnpm Store** | Clean pnpm package store and dlx/metadata caches |
-| **Project Builds** | Clean node_modules, Next.js output, .NET bin/obj, and Swift build products |
+| **Project Builds** | Clean node_modules, Next.js output, .NET bin/obj, Swift build products, Gradle/Kotlin (`build`, `.gradle`, `.kotlin`), Flutter (`build`, `.dart_tool`) and JS framework caches (`.turbo`, `.angular`, `.svelte-kit`, `.nuxt`, `.parcel-cache`) |
 | **pub Cache** | Clear downloaded Dart/Flutter pub packages (re-fetched on pub get) |
 | **Rust Targets** | Clean Rust project `target/` folders with cargo clean (permanent removal) |
 | **Terminal Logs** | Remove old terminal log files |
@@ -72,9 +74,27 @@ MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the po
 
 Something missing? [Suggest a category](https://github.com/alexkads/MAC-LIMPO/issues/new?template=feature_request.yml) or [add one yourself](development.md#adding-a-cleaning-category).
 
+### Project folders
+
+Project Builds, Rust Targets and .NET SDKs look for build output in your
+**project folders**, not in one fixed place. The list starts from the common
+folders that exist on your Mac — `~/Projects`, `~/Developer`, `~/dev`, `~/src`,
+`~/code`, `~/repos`, `~/workspace`, `~/source`, `~/git`, `~/Documents/GitHub`
+(GitHub Desktop), `~/IdeaProjects`, `~/AndroidStudioProjects`, `~/StudioProjects`,
+`~/RiderProjects`, `~/Sites`, `~/go/src` and `~/Desktop` — and adds the projects
+other apps already know about: the ones Xcode built (DerivedData), the folders
+opened in VS Code, Cursor, VSCodium and Windsurf, the recent projects of the
+JetBrains IDEs and Android Studio, and Git's `safe.directory` entries. A folder
+inside another one on the list is scanned once.
+
+**Settings › Project Folders** shows the list with where each folder came from;
+add any folder with **Add Folder…** or remove one with ✕ — your choice is kept.
+Your whole home folder, `/`, `~/Library` and system folders can't be added: only
+folders where the usual project markers make sense.
+
 ### Project build safeguards
 
-Project Builds scans `~/Projects` and only offers artifacts larger than 50 MB.
+Project Builds scans the project folders and only offers artifacts larger than 50 MB.
 Next.js output requires a `next` dependency in `package.json`; .NET `bin`/`obj`
 requires a sibling `.csproj`, `.fsproj`, or `.vbproj`; Swift products require
 `Package.swift`. Swift checkouts, editable dependencies, and workspace state stay.
@@ -103,7 +123,9 @@ workspaces' `build-dir` (`~/.cargo/build/<hash>`) is its own category, below.
 
 ### Cargo build cache (`~/.cargo/build`)
 
-With Cargo's `build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"`
+This category only shows up when your Cargo is set up this way (or an old setup
+left folders there); with Cargo's default, compiled dependencies live in each
+project's `target/` and Rust Targets covers them. With Cargo's `build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"`
 (Cargo 1.91+), compiled dependencies, incremental data and build scripts of every
 Rust project live in `~/.cargo/build/<2 hex>/<14 hex>` — one folder per workspace
 and per worktree, often the largest folder on the disk. Cargo Build Cache measures
@@ -115,15 +137,14 @@ listed with the reason in the row's tooltip, outside the total.
 
 ### Rust workspaces
 
-Rust Targets discovers `Cargo.toml` files recursively under `~/Projects`, including
-Tauri applications, workspace members and agent worktrees kept in hidden folders
-(`.claude/worktrees`, `.codex/worktrees`, `.worktrees`) and Git worktrees in any
-hidden folder (a checkout whose `.git` is a file, such as `.wt-feature`). It also finds Cargo output
-folders by their fingerprint (`.rustc_info.json` plus Cargo's `CACHEDIR.TAG`) up to
-five levels inside hidden home folders (installer caches, `~/.codex/worktrees/…`) and
-in Claude Code scratchpads under `/tmp/claude-<uid>`. Outputs in agent worktrees and
-scratchpads only count after an hour without a build, since a session may still be
-using them. It asks `cargo metadata --no-deps
+Rust Targets discovers `Cargo.toml` files recursively under the project folders, including
+Tauri applications, workspace members and Git worktrees made by any tool — a
+checkout whose `.git` is a file — even inside hidden folders (`.wt-feature`,
+`.<tool>/worktrees/<name>`). It also finds Cargo output folders by their
+fingerprint (`.rustc_info.json` plus Cargo's `CACHEDIR.TAG`) up to five levels
+inside hidden home folders (installer caches, worktrees kept by tools) and in
+`/tmp`. Outputs in worktrees and in `/tmp` only count after an hour without a
+build, since a session may still be using them. It asks `cargo metadata --no-deps
 --offline` for the output directories, from the manifest's directory so that
 project-local Cargo configuration applies. Shared workspace output is counted
 once. All nonempty caches are eligible; the former 50 MB cutoff is removed.
