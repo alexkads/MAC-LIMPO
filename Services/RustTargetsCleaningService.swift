@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Limpa os diretórios `target/` gerados pelo Cargo nos projetos Rust.
 ///
@@ -173,67 +174,36 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// Descobre manifestos, incluindo membros de workspaces e projetos Tauri.
     /// Não segue links nem percorre caches/saídas de build ou dependências.
     static func projectManifests(under root: String, cancellation: CancellationFlag? = nil) -> [String] {
-        nonisolated(unsafe) var manifests: [String] = []
-        let rootURL = URL(fileURLWithPath: root)
-        let rootManifest = rootURL.appendingPathComponent("Cargo.toml")
-        if isRegularFile(rootManifest) { manifests.append(rootManifest.path) }
-        // Cada pasta de primeiro nível num worker: a árvore de projetos é larga
-        // e, em série, a leitura ficava esperando o disco (que outras
-        // categorias também leem na primeira verificação).
-        let children = (try? FileManager.default.contentsOfDirectory(
-            at: rootURL, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey]
-        )) ?? []
-        var folders: [URL] = []
-        for url in children {
-            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            if values?.isSymbolicLink == true || values?.isDirectory != true { continue }
-            if !isSkippedProjectFolder(url) { folders.append(url) }
+        // Leitura paralela da árvore (`ParallelTreeWalker`, `getattrlistbulk`):
+        // em série, com o `FileManager.enumerator`, eram ~15 s em ~/Projects.
+        let found = Mutex<[String]>([])
+        ParallelTreeWalker.walk(root, cancellation: cancellation) { directory, entries in
+            // Um `target/` do cargo não é percorrido (nem guarda manifestos).
+            if entries.contains(where: { $0.name == ".rustc_info.json" }), isCargoTargetDirectory(directory) {
+                return []
+            }
+            let prefix = directory.hasSuffix("/") ? directory : directory + "/"
+            if entries.contains(where: { $0.name == "Cargo.toml" && $0.kind == .file }) {
+                found.withLock { $0.append(prefix + "Cargo.toml") }
+            }
+            return entries.compactMap { entry in
+                guard entry.kind == .directory else { return nil }
+                let path = prefix + entry.name
+                return isSkippedProjectFolder(name: entry.name, path: path) ? nil : path
+            }
         }
-        let lock = NSLock()
-        DispatchQueue.concurrentPerform(iterations: folders.count) { index in
-            if cancellation?.isCancelled == true { return }
-            let found = Self.manifests(inProjectFolder: folders[index], cancellation: cancellation)
-            lock.withLock { manifests += found }
-        }
-        return Array(Set(manifests.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })).sorted()
+        return Array(Set(found.withLock { $0 }.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })).sorted()
     }
 
     /// Pastas que a busca de manifestos não percorre: ocultas (menos as
-    /// worktrees do git), saídas de build, dependências e o próprio `target/`.
-    private static func isSkippedProjectFolder(_ url: URL) -> Bool {
+    /// worktrees do git: a própria pasta, `.wt-feature`, ou uma pasta de
+    /// qualquer ferramenta que as guarda, `.algo/worktrees/<nome>` — cada uma
+    /// é uma cópia do projeto com o próprio `target/`), saídas de build e
+    /// dependências. (O `target/` do cargo é podado ao ser lido.)
+    private static func isSkippedProjectFolder(name: String, path: String) -> Bool {
         let excluded: Set<String> = ["target", "node_modules", "Pods", "DerivedData", "dist", "build", "vendor"]
-        let name = url.lastPathComponent
-        // Pastas ocultas ficam de fora, menos as worktrees do git: a própria
-        // pasta (`.wt-feature`) ou uma pasta de qualquer ferramenta que as
-        // guarda (`.algo/worktrees/<nome>`). Cada uma é uma cópia do projeto
-        // com o próprio `target/`.
-        let hiddenSkipped = name.hasPrefix(".") && name != ".git"
-            && !isGitWorktree(url.path) && !containsGitWorktree(url.path, depth: hiddenWorktreeDepth)
-            || name == ".git"
-        return hiddenSkipped || excluded.contains(name) || isCargoTargetDirectory(url.path)
-    }
-
-    /// Os `Cargo.toml` em `folder` e abaixo dele. Não segue links nem percorre
-    /// caches/saídas de build ou dependências.
-    private static func manifests(inProjectFolder folder: URL, cancellation: CancellationFlag?) -> [String] {
-        var manifests: [String] = []
-        let ownManifest = folder.appendingPathComponent("Cargo.toml")
-        if isRegularFile(ownManifest) { manifests.append(ownManifest.path) }
-        guard let walker = FileManager.default.enumerator(at: folder,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsPackageDescendants]) else { return manifests }
-        while let url = walker.nextObject() as? URL {
-            if cancellation?.isCancelled == true { break }
-            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            if values?.isSymbolicLink == true {
-                walker.skipDescendants()
-            } else if values?.isDirectory == true {
-                if isSkippedProjectFolder(url) { walker.skipDescendants() }
-            } else if url.lastPathComponent == "Cargo.toml", isRegularFile(url) {
-                manifests.append(url.path)
-            }
-        }
-        return manifests
+        if excluded.contains(name) || name == ".git" { return true }
+        return name.hasPrefix(".") && !isGitWorktree(path) && !containsGitWorktree(path, depth: hiddenWorktreeDepth)
     }
 
     private static func isRegularFile(_ url: URL) -> Bool {
@@ -281,14 +251,14 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         // Cada manifesto com a pasta de projeto onde foi achado (uma só vez,
         // mesmo que as pastas se sobreponham).
         var seenManifests = Set<String>()
-        var manifests: [String] = []
-        var manifestRoots: [String] = []
+        var pairs: [(manifest: String, root: String)] = []
         for root in roots {
             for manifest in Self.projectManifests(under: root, cancellation: cancellation) where seenManifests.insert(manifest).inserted {
-                manifests.append(manifest)
-                manifestRoots.append(root)
+                pairs.append((manifest, root))
             }
         }
+        let manifests = pairs.map(\.manifest)
+        let manifestRoots = pairs.map(\.root)
         LaunchMetrics.shared.record("RustTargets.walk(\(manifests.count))", seconds: Date().timeIntervalSince(walkStart))
         let cargoStart = Date()
         let resolution = ManifestResolution(count: manifests.count)

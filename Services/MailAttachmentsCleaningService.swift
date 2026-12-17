@@ -42,7 +42,7 @@ class MailAttachmentsCleaningService: BaseCleaningService, CleaningService, @unc
         for path in mailPaths {
             for resolvedPath in resolvePaths(path) {
                 if fileHelper.fileExists(atPath: resolvedPath) {
-                    let size = fileHelper.sizeOfDirectory(atPath: resolvedPath)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: resolvedPath)
                     if size > 0 {
                         totalSize += size
                         pathSizes[resolvedPath] = size
@@ -76,7 +76,7 @@ class MailAttachmentsCleaningService: BaseCleaningService, CleaningService, @unc
         let downloadsPath = fileHelper.expandPath("~/Library/Mail Downloads")
 
         if fileHelper.fileExists(atPath: downloadsPath) {
-            let size = fileHelper.sizeOfDirectory(atPath: downloadsPath)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: downloadsPath)
             let contents = fileHelper.contentsOfDirectory(atPath: downloadsPath)
 
             for item in contents {

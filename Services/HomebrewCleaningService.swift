@@ -66,31 +66,31 @@ final class HomebrewCleaningService: BaseCleaningService, CleaningService, @unch
         return result.exitCode == 0 && !path.isEmpty ? path : nil
     }
 
-    /// Fórmulas instaladas a pedido, das quais nada depende, a partir do limite.
-    private func largeLeaves() -> [(name: String, size: Int64)] {
-        guard let cellar = cellar() else { return [] }
-        let leaves = brew("leaves --installed-on-request", timeout: 60).output
-            .split(whereSeparator: \.isNewline).map(String.init)
-        return leaves.compactMap { name in
-            let size = fileHelper.sizeOfDirectory(atPath: (cellar as NSString).appendingPathComponent(name))
-            return size >= Self.largeLeafThreshold ? (name, size) : nil
-        }
-        .sorted { $0.size > $1.size }
-    }
-
     // MARK: - Scan
 
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
-        let cached = await cache.scan(progress: progress)
+        // Tudo o que não depende de nada roda ao mesmo tempo: os caches do
+        // Homebrew, as simulações do `brew cleanup`/`autoremove`, a lista de
+        // fórmulas e o Cellar. Em série eram ~16–20 s na primeira verificação.
+        async let cachedScan = cache.scan(progress: progress)
+        guard await runBlocking({ self.hasBrew }) else {
+            let cached = await cachedScan
+            return ScanResult(category: category, estimatedSize: cached.estimatedSize, itemCount: cached.items.count,
+                              items: cached.items, pathSizes: cached.pathSizes)
+        }
+        progress?(String(localized: "Checking Homebrew…"))
+        async let cleanupOutput = runBlocking { self.brew("cleanup --prune=all -n", timeout: 300).output }
+        async let orphanNames = runBlocking { Self.autoremovable(fromOutput: self.brew("autoremove -n", timeout: 120).output) }
+        async let leafNames = runBlocking {
+            self.brew("leaves --installed-on-request", timeout: 60).output.split(whereSeparator: \.isNewline).map(String.init)
+        }
+        async let cellarPath = runBlocking { self.cellar() }
+
+        let cached = await cachedScan
         var items = cached.items
         var estimated = cached.estimatedSize
 
-        guard await runBlocking({ self.hasBrew }) else {
-            return ScanResult(category: category, estimatedSize: estimated, itemCount: items.count, items: items, pathSizes: cached.pathSizes)
-        }
-
-        progress?(String(localized: "Checking Homebrew…"))
-        let cleanup = await runBlocking { self.brew("cleanup --prune=all -n", timeout: 300).output }
+        let cleanup = await cleanupOutput
         let cleanupBytes = Self.freedBytes(fromCleanupOutput: cleanup)
         if cleanupBytes > 0 {
             items.append("Old versions and downloads (brew cleanup): \(fileHelper.formatBytes(cleanupBytes))")
@@ -101,24 +101,33 @@ final class HomebrewCleaningService: BaseCleaningService, CleaningService, @unch
             items.append("\(links.count) broken links: \(links.joined(separator: ", "))")
         }
 
-        let orphans = await runBlocking { Self.autoremovable(fromOutput: self.brew("autoremove -n", timeout: 120).output) }
-        if !orphans.isEmpty, let cellar = await runBlocking({ self.cellar() }) {
-            let bytes = orphans.reduce(Int64(0)) { $0 + fileHelper.sizeOfDirectory(atPath: (cellar as NSString).appendingPathComponent($1)) }
-            items.append("\(orphans.count) unneeded dependencies (brew autoremove): \(fileHelper.formatBytes(bytes))")
-            estimated += bytes
-        }
-
-        progress?(String(localized: "Measuring Homebrew formulae…"))
-        let leaves = await runBlocking { self.largeLeaves() }
-        if !leaves.isEmpty {
-            items.append("ℹ︎ Large tools you installed that nothing depends on — kept; remove the ones you don't use:")
-            for leaf in leaves {
-                items.append("    brew uninstall \(leaf.name)  (\(fileHelper.formatBytes(leaf.size)))")
+        let orphans = await orphanNames
+        let leaves = await leafNames
+        if let cellar = await cellarPath {
+            progress?(String(localized: "Measuring Homebrew formulae…"))
+            // Um lote só: as fórmulas se espalham pelos núcleos do DirectorySizer.
+            let path = { (name: String) in (cellar as NSString).appendingPathComponent(name) }
+            let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: Array(Set(orphans + leaves)).map(path))
+            if !orphans.isEmpty {
+                let bytes = orphans.reduce(Int64(0)) { $0 + (sizes[path($1)] ?? 0) }
+                items.append("\(orphans.count) unneeded dependencies (brew autoremove): \(fileHelper.formatBytes(bytes))")
+                estimated += bytes
+            }
+            let large = leaves.compactMap { name -> (name: String, size: Int64)? in
+                let size = sizes[path(name)] ?? 0
+                return size >= Self.largeLeafThreshold ? (name, size) : nil
+            }.sorted { $0.size > $1.size }
+            if !large.isEmpty {
+                items.append("ℹ︎ Large tools you installed that nothing depends on — kept; remove the ones you don't use:")
+                for leaf in large {
+                    items.append("    brew uninstall \(leaf.name)  (\(fileHelper.formatBytes(leaf.size)))")
+                }
             }
         }
 
         return ScanResult(category: category, estimatedSize: estimated, itemCount: items.count, items: items, pathSizes: cached.pathSizes)
     }
+
 
     // MARK: - Clean
 

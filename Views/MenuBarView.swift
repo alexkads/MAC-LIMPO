@@ -290,7 +290,7 @@ class MenuBarViewModel: ObservableObject {
 
         let started = Date()
         let scanned = await withDeadline(Self.scanDeadline) { [weak self] in
-            await service.scan(progress: { status in
+            await service.scanOffPool(progress: { status in
                 Task { @MainActor in self?.scanningStatus[category] = status }
             })
         }
@@ -395,7 +395,7 @@ class MenuBarViewModel: ObservableObject {
                 while next < min(maxConcurrentCleans, categories.count) {
                     let category = categories[next]; next += 1
                     run?.running.insert(category)
-                    group.addTask { await self.services[category]?.clean() }
+                    group.addTask { await self.services[category]?.cleanOffPool() }
                 }
                 while let finished = await group.next() {
                     if let finished {
@@ -406,7 +406,7 @@ class MenuBarViewModel: ObservableObject {
                     if next < categories.count {
                         let category = categories[next]; next += 1
                         run?.running.insert(category)
-                        group.addTask { await self.services[category]?.clean() }
+                        group.addTask { await self.services[category]?.cleanOffPool() }
                     }
                 }
             }

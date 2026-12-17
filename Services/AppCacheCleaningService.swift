@@ -39,7 +39,7 @@ class AppCacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for (name, path) in cachePaths {
             for resolvedPath in resolvePaths(path) {
                 if fileHelper.fileExists(atPath: resolvedPath) {
-                    let size = fileHelper.sizeOfDirectory(atPath: resolvedPath)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: resolvedPath)
                     if size > 0 {
                         totalSize += size
                         pathSizes[resolvedPath] = size
@@ -69,7 +69,7 @@ class AppCacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for (name, path) in cachePaths {
             for resolvedPath in resolvePaths(path) {
                 if fileHelper.fileExists(atPath: resolvedPath) {
-                    let size = fileHelper.sizeOfDirectory(atPath: resolvedPath)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: resolvedPath)
 
                     // Para caches de app, limpa conteúdo mas mantém diretório
                     let contents = fileHelper.contentsOfDirectory(atPath: resolvedPath)

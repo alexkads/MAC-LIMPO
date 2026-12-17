@@ -129,7 +129,7 @@ final class BrowserCacheCleaningService: BaseCleaningService, CleaningService, @
 
         progress?(String(localized: "Scanning browser caches…"))
         for entry in collectCachePaths() {
-            let size = fileHelper.sizeOfDirectory(atPath: entry.path)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: entry.path)
             if size > 0 {
                 totalSize += size
                 pathSizes[entry.path] = size
@@ -158,7 +158,7 @@ final class BrowserCacheCleaningService: BaseCleaningService, CleaningService, @
         for entry in collectCachePaths() {
             for child in fileHelper.contentsOfDirectory(atPath: entry.path) {
                 let itemPath = (entry.path as NSString).appendingPathComponent(child)
-                let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
 
                 if useTrash, fileHelper.trashItem(atPath: itemPath) {
                     bytesRemoved += size

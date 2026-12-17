@@ -42,7 +42,7 @@ class CreativeAppsCleaningService: BaseCleaningService, CleaningService, @unchec
             for path in paths {
                 let expandedPath = fileHelper.expandPath(path)
                 if fileHelper.fileExists(atPath: expandedPath) {
-                    let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                     if size > 0 {
                         toolSize += size
                         pathSizes[expandedPath] = size
@@ -75,7 +75,7 @@ class CreativeAppsCleaningService: BaseCleaningService, CleaningService, @unchec
             for path in paths {
                 let expandedPath = fileHelper.expandPath(path)
                 if fileHelper.fileExists(atPath: expandedPath) {
-                    let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
 
                     // Specific handling for complex directories
                     if expandedPath.contains("Group Containers") {

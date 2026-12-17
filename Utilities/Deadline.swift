@@ -1,17 +1,13 @@
 import Foundation
+import Synchronization
 
 /// Resolve uma continuation no máximo uma vez, qualquer que seja a ordem de
 /// quem chegar primeiro.
-private final class OnceGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var claimed = false
+private final class OnceGate: Sendable {
+    private let claimed = Atomic<Bool>(false)
 
     func claim() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if claimed { return false }
-        claimed = true
-        return true
+        claimed.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged
     }
 }
 
@@ -53,7 +49,9 @@ func withDeadline<T: Sendable>(
 /// esperando — os cards giram sem andar.
 func runBlocking<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
     await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .utility).async {
+        // `.userInitiated`: a pessoa espera o resultado no popover; em
+        // `.utility` o macOS estrangula o I/O atrás das outras categorias.
+        DispatchQueue.global(qos: .userInitiated).async {
             continuation.resume(returning: work())
         }
     }

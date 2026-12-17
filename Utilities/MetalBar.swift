@@ -79,7 +79,7 @@ final class MetalBarRenderer: @unchecked Sendable {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
     }
 
-    func draw(_ uniforms: Uniforms, in view: MTKView) {
+    @MainActor func draw(_ uniforms: Uniforms, in view: MTKView) {
         guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let buffer = queue.makeCommandBuffer()
         else { return }

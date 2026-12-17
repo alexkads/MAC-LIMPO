@@ -484,7 +484,7 @@ final class DotnetSdkCleaningService: BaseCleaningService, CleaningService, @unc
             let appleScript = """
             do shell script "rm -rf \(quoted)" with administrator privileges
             """
-            let result = shell.execute("osascript -e '\(appleScript)'", timeout: 300)
+            let result = await shell.executeAsync("osascript -e '\(appleScript)'", timeout: 300)
             if result.exitCode == 0 {
                 bytesRemoved += adminItems.reduce(0) { $0 + $1.size }
                 filesRemoved += adminItems.count

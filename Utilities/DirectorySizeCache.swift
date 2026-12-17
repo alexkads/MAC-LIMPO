@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Tamanhos de diretório já medidos, válidos enquanto a pasta não mudar.
 ///
@@ -9,15 +10,14 @@ import Foundation
 /// `node_modules` a cada instalação (`.package-lock.json`, `.modules.yaml`,
 /// `.yarn-integrity`), o que muda essa data. Mudanças que não tocam a raiz não
 /// são vistas, então toda entrada expira depois de `lifetime` de qualquer forma.
-final class DirectorySizeCache: @unchecked Sendable {
-    private struct Entry {
+final class DirectorySizeCache: Sendable {
+    private struct Entry: Sendable {
         let size: Int64
         let modifiedAt: Date
         let measuredAt: Date
     }
 
-    private let lock = NSLock()
-    private var entries: [String: Entry] = [:]
+    private let entries = Mutex<[String: Entry]>([:])
     private let lifetime: TimeInterval
     private let now: @Sendable () -> Date
 
@@ -28,9 +28,7 @@ final class DirectorySizeCache: @unchecked Sendable {
 
     /// Tamanho guardado para `path`, se a pasta não mudou e a medição não expirou.
     func size(for path: String, modifiedAt: Date) -> Int64? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let entry = entries[path],
+        guard let entry = entries.withLock({ $0[path] }),
               entry.modifiedAt == modifiedAt,
               now().timeIntervalSince(entry.measuredAt) < lifetime
         else { return nil }
@@ -38,14 +36,11 @@ final class DirectorySizeCache: @unchecked Sendable {
     }
 
     func store(_ size: Int64, for path: String, modifiedAt: Date) {
-        lock.lock()
-        entries[path] = Entry(size: size, modifiedAt: modifiedAt, measuredAt: now())
-        lock.unlock()
+        let entry = Entry(size: size, modifiedAt: modifiedAt, measuredAt: now())
+        entries.withLock { $0[path] = entry }
     }
 
     func removeAll() {
-        lock.lock()
-        entries.removeAll()
-        lock.unlock()
+        entries.withLock { $0.removeAll() }
     }
 }

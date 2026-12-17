@@ -223,7 +223,7 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
         }
 
         // Limpa cache do sistema com comandos seguros
-        cleanSystemCaches(errors: &errors, bytesRemoved: &bytesRemoved)
+        await cleanSystemCaches(errors: &errors, bytesRemoved: &bytesRemoved)
 
         // Snapshots do Time Machine e purge liberam espaço que não passa pelos
         // nossos contadores (e nada aqui vai para a Lixeira), então o delta real
@@ -384,21 +384,21 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
         return nil
     }
 
-    private func cleanSystemCaches(errors: inout [String], bytesRemoved: inout Int64) {
+    private func cleanSystemCaches(errors: inout [String], bytesRemoved: inout Int64) async {
         // === COMANDOS SHELL (MAIS EFETIVOS) ===
 
         // 1. Limpa caches DNS
-        _ = shell.execute("dscacheutil -flushcache")
-        _ = shell.execute("killall -HUP mDNSResponder")
+        _ = await shell.executeAsync("dscacheutil -flushcache")
+        _ = await shell.executeAsync("killall -HUP mDNSResponder")
 
         // 2. Limpa Font Cache (o espaço real liberado entra pelo delta de
         //    espaço livre medido no clean(); nada de estimativas fabricadas)
-        _ = shell.execute("atsutil databases -removeUser")
-        _ = shell.execute("atsutil server -shutdown")
-        _ = shell.execute("atsutil server -ping")
+        _ = await shell.executeAsync("atsutil databases -removeUser")
+        _ = await shell.executeAsync("atsutil server -shutdown")
+        _ = await shell.executeAsync("atsutil server -ping")
 
         // 3. Purge memory
-        _ = shell.execute("purge")
+        _ = await shell.executeAsync("purge")
 
         // 4. Limpa caches específicos via find e rm (mais agressivo)
         cleanCachesViaShell(errors: &errors, bytesRemoved: &bytesRemoved)
@@ -413,23 +413,23 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
         cleanSwiftBuildCache(errors: &errors, bytesRemoved: &bytesRemoved)
 
         // 7. Application Support grandes (NOVO)
-        cleanApplicationSupport(errors: &errors, bytesRemoved: &bytesRemoved)
+        await cleanApplicationSupport(errors: &errors, bytesRemoved: &bytesRemoved)
 
         // 8. Força purge de espaço purgeable (NOVO)
         forcePurgeableSpace(errors: &errors, bytesRemoved: &bytesRemoved)
 
         // 9. Caches root-owned (modo agressivo; um único prompt de senha)
-        cleanRootOwnedCaches(errors: &errors, bytesRemoved: &bytesRemoved)
+        await cleanRootOwnedCaches(errors: &errors, bytesRemoved: &bytesRemoved)
     }
 
     // MARK: - Root-owned Caches (admin)
 
-    private func cleanRootOwnedCaches(errors: inout [String], bytesRemoved: inout Int64) {
+    private func cleanRootOwnedCaches(errors: inout [String], bytesRemoved: inout Int64) async {
         guard CleaningOptions.shared.aggressiveMode else { return }
 
         var toRemove: [(path: String, size: Int64)] = []
         for (_, path) in rootOwnedCachePaths where fileHelper.fileExists(atPath: path) {
-            let size = fileHelper.sizeOfDirectory(atPath: path)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: path)
             if size > 0 {
                 toRemove.append((path, size))
             }
@@ -443,7 +443,7 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
         let appleScript = """
         do shell script "rm -rf \(quoted)" with administrator privileges
         """
-        let result = shell.execute("osascript -e '\(appleScript)'")
+        let result = await shell.executeAsync("osascript -e '\(appleScript)'")
         if result.exitCode == 0 {
             bytesRemoved += toRemove.reduce(0) { $0 + $1.size }
             logger.log("Caches root-owned removidos (\(toRemove.count) paths)", level: .info)
@@ -454,7 +454,7 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
 
     // MARK: - Application Support Cleanup
 
-    private func cleanApplicationSupport(errors _: inout [String], bytesRemoved: inout Int64) {
+    private func cleanApplicationSupport(errors _: inout [String], bytesRemoved: inout Int64) async {
         let appSupportPath = fileHelper.expandPath("~/Library/Application Support")
 
         // Define caches de apps conhecidos que são seguros de limpar
@@ -496,13 +496,13 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
             if pattern.contains("*") {
                 // Usa find para wildcards
                 let findCmd = "find \(pattern.replacingOccurrences(of: "*", with: "\\*")) -type d 2>/dev/null"
-                let result = shell.execute(findCmd)
+                let result = await shell.executeAsync(findCmd)
 
                 if result.exitCode == 0, !result.output.isEmpty {
                     let paths = result.output.components(separatedBy: "\n").filter { !$0.isEmpty }
 
                     for path in paths {
-                        let size = fileHelper.sizeOfDirectory(atPath: path)
+                        let size = await fileHelper.sizeOfDirectoryAsync(atPath: path)
                         if size > 10_000_000 { // >10MB
                             do {
                                 try fileHelper.removeItem(atPath: path)
@@ -516,7 +516,7 @@ final class SystemDataCleaningService: BaseCleaningService, CleaningService, @un
             } else {
                 let fullPath = (appSupportPath as NSString).appendingPathComponent(relativePath)
                 if fileHelper.fileExists(atPath: fullPath) {
-                    let size = fileHelper.sizeOfDirectory(atPath: fullPath)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: fullPath)
                     do {
                         try fileHelper.removeItem(atPath: fullPath)
                         bytesRemoved += size

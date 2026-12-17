@@ -105,7 +105,7 @@ class LogsCleaningService: BaseCleaningService, CleaningService, @unchecked Send
                         let attributes = try FileManager.default.attributesOfItem(atPath: itemPath)
                         if let modificationDate = attributes[.modificationDate] as? Date {
                             if modificationDate < cutoffDate {
-                                let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+                                let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
                                 try fileHelper.removeItem(atPath: itemPath)
                                 bytesRemoved += size
                                 filesRemoved += 1

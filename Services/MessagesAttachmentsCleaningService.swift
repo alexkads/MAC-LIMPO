@@ -16,7 +16,7 @@ class MessagesAttachmentsCleaningService: BaseCleaningService, CleaningService, 
         for path in messagesPaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 if size > 0 {
                     totalSize += size
                     pathSizes[expandedPath] = size
@@ -49,7 +49,7 @@ class MessagesAttachmentsCleaningService: BaseCleaningService, CleaningService, 
         let cachePath = fileHelper.expandPath("~/Library/Messages/Cache")
 
         if fileHelper.fileExists(atPath: cachePath) {
-            let size = fileHelper.sizeOfDirectory(atPath: cachePath)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: cachePath)
             let contents = fileHelper.contentsOfDirectory(atPath: cachePath)
 
             for item in contents {

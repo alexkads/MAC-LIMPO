@@ -76,7 +76,7 @@ class VarFoldersCleaningService: BaseCleaningService, CleaningService, @unchecke
                             }
 
                             if isSafe, !isProtected {
-                                let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+                                let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
                                 if size > 1_000_000 { // Only count if > 1MB
                                     totalSize += size
                                     items.append("\(item): \(fileHelper.formatBytes(size))")
@@ -132,7 +132,7 @@ class VarFoldersCleaningService: BaseCleaningService, CleaningService, @unchecke
                             }
 
                             if isSafe, !isProtected {
-                                let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+                                let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
 
                                 if size > 1_000_000 {
                                     do {

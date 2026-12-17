@@ -112,6 +112,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ### ⚡️ Desempenho
 - **Primeira verificação ~2,5× mais rápida** (88 s → 35 s, mediana, aqui): Rust Targets rodava um `cargo metadata` por `Cargo.toml`, em série (1.240 manifestos, ~85 s). Agora pula os membros de um workspace já resolvido (314 chamadas), roda em paralelo e percorre projetos, pastas ocultas e scratchpads ao mesmo tempo, sem o estrangulamento de I/O do QoS `.utility`.
 - **A verificação começa quando o app abre**, não no primeiro clique: quem abre o popover meio minuto depois do login já encontra a lista pronta.
+- **Usa todos os núcleos, sem travar a interface**: o tamanho das pastas deixou de chamar o `du` (um processo por pasta) e passou a ser lido no próprio app com `getattrlistbulk`, em várias threads ao mesmo tempo; as buscas de projetos (Rust Targets, Project Builds) percorrem as pastas em paralelo; o Homebrew roda as suas consultas juntas. Nenhum trabalho de disco ou de processo prende mais as threads do Swift que o resto do app usa. Primeira verificação ~25% mais rápida e cerca de 40% mais núcleos ocupados (medição no PR), com a metade do tempo de CPU em processos auxiliares.
 - **O shader da barra compila fora da thread principal**, na abertura. `MACLIMPO_MEASURE=<json>` mede abertura, primeira verificação, as categorias mais lentas e os travamentos da thread principal.
 - System Data mede os caminhos com `du` em lotes, em vez de um processo por caminho (antes eram mais de mil só nos containers).
 

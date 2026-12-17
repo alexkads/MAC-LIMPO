@@ -230,7 +230,7 @@ class AppLeftoversCleaningService: BaseCleaningService, CleaningService, @unchec
         var errors: [String] = []
 
         for (rule, path) in Self.leftovers(rules: rules, aggressiveMode: CleaningOptions.shared.aggressiveMode) {
-            let size = fileHelper.sizeOfDirectory(atPath: path)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: path)
             if fileHelper.trashItem(atPath: path) {
                 bytesRemoved += size
                 filesRemoved += 1

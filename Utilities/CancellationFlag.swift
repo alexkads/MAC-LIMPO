@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Sinal de cancelamento que atravessa a fronteira entre Swift Concurrency e o
 /// trabalho bloqueante no GCD (`du`, enumeradores).
@@ -8,27 +9,20 @@ import Foundation
 /// `ShellExecutor` a consulta enquanto espera, encerrando o processo. Sem isso,
 /// um scan abandonado pelo prazo seguia rodando `du` em segundo plano, e cada
 /// novo refresh empilhava mais uma varredura completa do disco.
-final class CancellationFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cancelled = false
+final class CancellationFlag: Sendable {
+    private let cancelled = Atomic<Bool>(false)
 
-    var isCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
-    }
+    var isCancelled: Bool { cancelled.load(ordering: .acquiring) }
 
     func cancel() {
-        lock.lock()
-        cancelled = true
-        lock.unlock()
+        cancelled.store(true, ordering: .releasing)
     }
 }
 
 /// Roda `work` (bloqueante) no GCD passando uma `CancellationFlag` que é ligada
 /// quando a `Task` atual for cancelada.
 func runBlockingCancellable<T: Sendable>(
-    qos: DispatchQoS.QoSClass = .utility,
+    qos: DispatchQoS.QoSClass = .userInitiated,
     _ work: @escaping @Sendable (CancellationFlag) -> T
 ) async -> T {
     let flag = CancellationFlag()

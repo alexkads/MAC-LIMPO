@@ -125,7 +125,7 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
 
         for target in activeTargets {
             for itemPath in expandedRoots(of: target).flatMap({ removablePaths(for: target, expanded: $0) }) {
-                let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
 
                 // Preferimos a Lixeira (reversível); só apagamos de vez se a Lixeira falhar.
                 if useTrash, fileHelper.trashItem(atPath: itemPath) {

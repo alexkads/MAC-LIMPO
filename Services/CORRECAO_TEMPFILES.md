@@ -9,7 +9,7 @@ O serviço de limpeza de arquivos temporários estava causando erros durante a e
 1. **Bug Crítico de Contabilização**
    ```swift
    // ANTES (ERRADO):
-   let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+   let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
    do {
        try fileHelper.removeItem(atPath: itemPath)
        bytesRemoved += size  // ❌ Conta mesmo se falhar
@@ -94,7 +94,7 @@ private func cleanTmpDirectory(...) async {
 
 ```swift
 do {
-    let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+    let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
     try fileHelper.removeItem(atPath: itemPath)
     
     // ✅ Só conta SE conseguiu remover

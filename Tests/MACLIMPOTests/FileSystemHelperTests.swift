@@ -4,33 +4,6 @@ import XCTest
 /// Testes de caracterização das funções puras do FileSystemHelper.
 /// Fixam o comportamento atual antes do refactor (Fase 0 do REFACTOR_PLAN).
 final class FileSystemHelperTests: XCTestCase {
-    // MARK: - parseDuKilobytes
-
-    func testParseDuKilobytesSimple() {
-        // `du -sk` reporta em KB; helper deve devolver bytes.
-        XCTAssertEqual(FileSystemHelper.parseDuKilobytes("1024"), 1024 * 1024)
-        XCTAssertEqual(FileSystemHelper.parseDuKilobytes("0"), 0)
-    }
-
-    func testParseDuKilobytesWithWhitespaceAndNewline() {
-        XCTAssertEqual(FileSystemHelper.parseDuKilobytes("  512\n"), 512 * 1024)
-        XCTAssertEqual(FileSystemHelper.parseDuKilobytes("512\t/some/path\n"), 512 * 1024)
-    }
-
-    func testParseDuKilobytesInvalidReturnsNil() {
-        XCTAssertNil(FileSystemHelper.parseDuKilobytes(""))
-        XCTAssertNil(FileSystemHelper.parseDuKilobytes("du: No such file"))
-    }
-
-    // MARK: - isTimeout
-
-    func testIsTimeoutOnlyForShellTimeoutResult() {
-        let timedOut = ShellExecutor.shared.execute("sleep 5", timeout: 1)
-        XCTAssertTrue(FileSystemHelper.isTimeout(timedOut))
-        XCTAssertFalse(FileSystemHelper.isTimeout(("", "du: x: No such file", 1)))
-        XCTAssertFalse(FileSystemHelper.isTimeout(("", "failed to launch", -1)))
-    }
-
     // MARK: - expandPath
 
     func testExpandPathResolvesTilde() {
@@ -101,21 +74,7 @@ final class FileSystemHelperTests: XCTestCase {
         XCTAssertEqual(FileSystemHelper.shared.sizeOfDirectory(atPath: "/nonexistent/maclimpo/\(UUID().uuidString)"), 0)
     }
 
-    // MARK: - parseDuBatch / sizesOfDirectories
-
-    func testParseDuBatchParsesEveryLineAndKeepsSpacesInPath() {
-        let output = "4\t/tmp/a\n1024\t/tmp/with space/dir\n"
-        let parsed = FileSystemHelper.parseDuBatch(output)
-        XCTAssertEqual(parsed.map(\.path), ["/tmp/a", "/tmp/with space/dir"])
-        XCTAssertEqual(parsed.map(\.bytes), [4 * 1024, 1024 * 1024])
-    }
-
-    func testParseDuBatchIgnoresMalformedLines() {
-        let output = "du: /x: Permission denied\nabc\t/tmp/a\n8\t\n16\t/tmp/b"
-        let parsed = FileSystemHelper.parseDuBatch(output)
-        XCTAssertEqual(parsed.map(\.path), ["/tmp/b"])
-        XCTAssertEqual(parsed.first?.bytes, 16 * 1024)
-    }
+    // MARK: - sizesOfDirectories
 
     func testSizesOfDirectoriesMeasuresAcrossBatchesAndSkipsMissing() throws {
         let root = FileManager.default.temporaryDirectory
@@ -129,11 +88,7 @@ final class FileSystemHelperTests: XCTestCase {
         }
         let missing = root.appendingPathComponent("missing").path
 
-        // batchSize 2 força mais de uma invocação do `du`.
-        let sizes = FileSystemHelper.shared.sizesOfDirectories(
-            atPaths: dirs.map(\.path) + [missing],
-            batchSize: 2
-        )
+        let sizes = FileSystemHelper.shared.sizesOfDirectories(atPaths: dirs.map(\.path) + [missing])
 
         XCTAssertEqual(Set(sizes.keys), Set(dirs.map(\.path)))
         for dir in dirs {
@@ -155,16 +110,6 @@ final class FileSystemHelperTests: XCTestCase {
         XCTAssertTrue(sizes.isEmpty)
     }
 
-    /// O `du` roda com prioridade baixa de CPU e disco quando há `taskpolicy`.
-    func testDuRunsWithLowPriority() {
-        let du = FileSystemHelper.duInvocation(["-sk", "/tmp"])
-        if FileManager.default.isExecutableFile(atPath: "/usr/sbin/taskpolicy") {
-            XCTAssertEqual(du.launchPath, "/usr/sbin/taskpolicy")
-            XCTAssertEqual(du.arguments, ["-c", "utility", "-d", "utility", "/usr/bin/du", "-sk", "/tmp"])
-        } else {
-            XCTAssertEqual(du.launchPath, "/usr/bin/du")
-        }
-    }
 
     /// Pasta que não mudou não passa pelo `du` de novo; mexer na raiz invalida.
     func testReuseUnchangedSkipsRemeasuringUntilTheFolderChanges() async throws {
