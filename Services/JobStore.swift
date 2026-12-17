@@ -205,7 +205,7 @@ struct JobStore: Sendable {
         let existing = Set(jobs().map(\.id))
         for template in JobTemplates.all where template.migratedCategory != nil && !existing.contains(template.job.id) {
             let found = template.job.locations.contains { !runner.expand(CleaningJob.expand($0.path, home: home)).isEmpty }
-            if found { try? save(template.job) }
+            if found { _ = try? save(template.job) }
         }
         defaults.set(true, forKey: Self.migrationKey)
     }
