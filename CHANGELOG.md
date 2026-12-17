@@ -92,6 +92,8 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - **Detecção de Full Disk Access**: passa a sondar o `TCC.db` do usuário; o probe antigo (`Safari/History.db`) não existe em quem nunca abriu o Safari, e o app se achava sem permissão para sempre.
 
 ### 🔄 Alterado
+- **Cargo Build Cache só aparece com `build-dir` configurado** (#31): o `~/.cargo/build/<hash>` só existe com `build.build-dir = "{cargo-cache-home}/…"`, que não é o padrão do Cargo. Sem essa configuração (no `config.toml` ou em `CARGO_BUILD_BUILD_DIR`) e sem pastas deixadas por ela, a categoria não aparece nem entra no scan.
+- **Rust Targets entende worktrees de qualquer ferramenta** (#31): vale a worktree do git de verdade (o `.git` é um arquivo), em qualquer pasta, e não uma lista de nomes de agentes; os targets em `/tmp` de qualquer ferramenta entram com a mesma proteção de uma hora sem build.
 - **1.3.26 — versão de teste** da atualização automática: nada muda no app.
 - **1.3.27 — segundo teste** da atualização automática, já com o pedido do manifesto furando o cache.
 - **Requisito baixou para macOS 26.6+** (Apple silicon), o mínimo do Xcode 27/Swift 6.4 — o app não usa nada exclusivo do macOS 27. O `install.sh` confere versão principal e secundária, aponta a atualização gratuita para quem está no 26.0–26.5 e recusa Macs Intel com uma mensagem clara.

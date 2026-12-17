@@ -121,7 +121,9 @@ workspaces' `build-dir` (`~/.cargo/build/<hash>`) is its own category, below.
 
 ### Cargo build cache (`~/.cargo/build`)
 
-With Cargo's `build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"`
+This category only shows up when your Cargo is set up this way (or an old setup
+left folders there); with Cargo's default, compiled dependencies live in each
+project's `target/` and Rust Targets covers them. With Cargo's `build.build-dir = "{cargo-cache-home}/build/{workspace-path-hash}"`
 (Cargo 1.91+), compiled dependencies, incremental data and build scripts of every
 Rust project live in `~/.cargo/build/<2 hex>/<14 hex>` — one folder per workspace
 and per worktree, often the largest folder on the disk. Cargo Build Cache measures
@@ -134,14 +136,13 @@ listed with the reason in the row's tooltip, outside the total.
 ### Rust workspaces
 
 Rust Targets discovers `Cargo.toml` files recursively under the project folders, including
-Tauri applications, workspace members and agent worktrees kept in hidden folders
-(`.claude/worktrees`, `.codex/worktrees`, `.worktrees`) and Git worktrees in any
-hidden folder (a checkout whose `.git` is a file, such as `.wt-feature`). It also finds Cargo output
-folders by their fingerprint (`.rustc_info.json` plus Cargo's `CACHEDIR.TAG`) up to
-five levels inside hidden home folders (installer caches, `~/.codex/worktrees/…`) and
-in Claude Code scratchpads under `/tmp/claude-<uid>`. Outputs in agent worktrees and
-scratchpads only count after an hour without a build, since a session may still be
-using them. It asks `cargo metadata --no-deps
+Tauri applications, workspace members and Git worktrees made by any tool — a
+checkout whose `.git` is a file — even inside hidden folders (`.wt-feature`,
+`.<tool>/worktrees/<name>`). It also finds Cargo output folders by their
+fingerprint (`.rustc_info.json` plus Cargo's `CACHEDIR.TAG`) up to five levels
+inside hidden home folders (installer caches, worktrees kept by tools) and in
+`/tmp`. Outputs in worktrees and in `/tmp` only count after an hour without a
+build, since a session may still be using them. It asks `cargo metadata --no-deps
 --offline` for the output directories, from the manifest's directory so that
 project-local Cargo configuration applies. Shared workspace output is counted
 once. All nonempty caches are eligible; the former 50 MB cutoff is removed.
