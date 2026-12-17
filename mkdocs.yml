@@ -60,6 +60,7 @@ nav:
   - Features:
       - Cleaning categories: cleaning.md
       - Disk X-Ray: disk-xray.md
+      - AI agents (MCP): agents.md
   - Safety: safety.md
   - FAQ: faq.md
   - Development: development.md
@@ -88,6 +89,7 @@ plugins:
             Home: Início
             Install: Instalar
             Features: Recursos
+            AI agents (MCP): Agentes de IA (MCP)
             Cleaning categories: Categorias de limpeza
             Safety: Segurança
             Development: Desenvolvimento

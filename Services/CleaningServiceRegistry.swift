@@ -59,7 +59,9 @@ final class CleaningServiceRegistry: @unchecked Sendable {
             .expoCache: ExpoCleaningService(),
             .zedCache: ZedCleaningService(),
             .aiModels: AIModelsCleaningService(),
-            .dotnetSdks: DotnetSdkCleaningService()
+            .dotnetSdks: DotnetSdkCleaningService(),
+            .kotlinNative: KotlinNativeCleaningService(),
+            .dartAnalysis: DartAnalysisCleaningService()
         ]
         // Sem `build-dir` no Cargo não há `~/.cargo/build`: a categoria não
         // aparece nem entra no scan (o `target/` de cada projeto é do Rust Targets).

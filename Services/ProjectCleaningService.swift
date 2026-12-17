@@ -7,7 +7,9 @@ import Foundation
 /// ou Flutter, `dist` de pacote Python. `build`/`dist` de projeto JavaScript
 /// ficam — o electron-builder guarda ícones e entitlements versionados em
 /// `build/`, e há bibliotecas que versionam o `dist/`. Tudo vai para a Lixeira.
-/// Next.js, .NET e produtos Swift exigem manifesto e projeto sem processo ativo.
+/// Next.js, .NET, produtos Swift, caches de Gradle/Kotlin/Dart e de frameworks JS
+/// exigem manifesto e projeto sem processo ativo (um `next dev`, o daemon do
+/// Gradle ou o analisador do Dart rodando ali deixam a pasta em paz).
 /// Rust `target/` dirs live in `RustTargetsCleaningService` — they dwarf everything
 /// else here, so they get their own category instead of hiding inside this total.
 class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
@@ -36,7 +38,30 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
         "build": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "pubspec.yaml"],
         "dist": ["pyproject.toml", "setup.py", "setup.cfg"],
         ".next": ["package.json"],
-        ".build": ["Package.swift"]
+        ".build": ["Package.swift"],
+        // Flutter/Dart: refeito pelo `flutter pub get`, que o `flutter run` chama.
+        ".dart_tool": ["pubspec.yaml"],
+        // Gradle/Kotlin: caches de configuração e de compilação do projeto.
+        ".gradle": gradleMarkers,
+        ".kotlin": gradleMarkers,
+        // Caches de frameworks JavaScript, refeitos no próximo build.
+        ".turbo": ["package.json", "turbo.json"],
+        ".angular": ["angular.json"],
+        ".svelte-kit": ["svelte.config.js", "svelte.config.ts"],
+        ".nuxt": ["nuxt.config.ts", "nuxt.config.js"],
+        ".parcel-cache": ["package.json"]
+    ]
+
+    private static let gradleMarkers: Set<String> = [
+        "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"
+    ]
+
+    /// Artefatos que só saem com o projeto parado (sem processo com a pasta
+    /// como diretório de trabalho). `node_modules`, `build` e `dist` seguem a
+    /// regra de sempre.
+    static let requiresIdleProject: Set<String> = [
+        ".next", ".build", ".dart_tool", ".gradle", ".kotlin", ".turbo", ".angular", ".svelte-kit", ".nuxt",
+        ".parcel-cache"
     ]
 
     static let minimumSize: Int64 = 50 * 1024 * 1024
@@ -79,7 +104,7 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
                 continue
             }
             enumerator?.skipDescendants()
-            let newArtifact = isDotnet || name == ".next" || name == ".build"
+            let newArtifact = isDotnet || requiresIdleProject.contains(name)
             if newArtifact {
                 let projectPath = project.resolvingSymlinksInPath().path
                 guard !activeProjectPaths.contains(where: {
@@ -133,23 +158,66 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
         return products
     }
 
-    /// CWDs de processos do usuário, obtidos sem shell. Se a inspeção falhar,
-    /// preserva os novos artefatos nesta rodada (falha conservadora).
-    private func activeProjectPaths(roots: [String]) async -> Set<String>? {
+    /// CWDs de processos do usuário sob as raízes, obtidos sem shell. Se a
+    /// inspeção falhar, devolve nil e quem chama preserva os novos artefatos
+    /// (falha conservadora). `ignoring` tira processos que não estão usando o
+    /// projeto de verdade — o servidor MCP e o agente que o abriu nascem com o
+    /// diretório do projeto e, sem isso, bloqueariam a própria limpeza.
+    func activeProjectPaths(roots: [String], ignoring pids: Set<Int32> = []) async -> Set<String>? {
         let result = await runBlocking {
-            self.shell.run("/usr/sbin/lsof", ["-nP", "-a", "-u", String(getuid()), "-d", "cwd", "-Fn"], timeout: 15)
+            // Roda a partir de `/`: herdando o diretório de quem chama (o
+            // servidor MCP nasce dentro do projeto), o lsof se listaria.
+            self.shell.run(
+                "/usr/sbin/lsof",
+                ["-nP", "-a", "-u", String(getuid()), "-d", "cwd", "-Fpn"],
+                timeout: 15,
+                workingDirectory: URL(fileURLWithPath: "/")
+            )
         }
         guard result.exitCode == 0 else { return nil }
-        return Set(result.output.split(separator: "\n").compactMap { line in
-            guard line.first == "n" else { return nil }
-            let path = URL(fileURLWithPath: String(line.dropFirst())).resolvingSymlinksInPath().path
-            return roots.contains { ScanResult.containsPath(path, in: $0) } ? path : nil
-        })
+        return Self.parseWorkingDirectories(result.output, roots: roots, ignoring: pids)
     }
 
-    /// O que a limpeza leva: as pastas de artefato acima do tamanho mínimo.
-    private func candidates(roots: [String], progress: (@Sendable (String) -> Void)? = nil) async -> [(path: String, size: Int64)] {
-        let active = await activeProjectPaths(roots: roots)
+    static func parseWorkingDirectories(_ output: String, under root: String, ignoring pids: Set<Int32>) -> Set<String> {
+        parseWorkingDirectories(output, roots: [root], ignoring: pids)
+    }
+
+    /// Lê a saída `-Fpn` do lsof (`p<pid>` seguido de `n<cwd>`).
+    static func parseWorkingDirectories(
+        _ output: String,
+        roots: [String],
+        ignoring pids: Set<Int32>
+    ) -> Set<String> {
+        let resolvedRoots = roots.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+        var pid: Int32?
+        var paths: Set<String> = []
+        for line in output.split(separator: "\n") {
+            switch line.first {
+            case "p":
+                pid = Int32(line.dropFirst())
+            case "n":
+                if let pid, pids.contains(pid) { continue }
+                let path = URL(fileURLWithPath: String(line.dropFirst())).resolvingSymlinksInPath().path
+                // Só o que está dentro de uma raiz: um terminal aberto em `~`
+                // não segura todos os projetos.
+                if resolvedRoots.contains(where: { ScanResult.containsPath(path, in: $0) }) {
+                    paths.insert(path)
+                }
+            default:
+                continue
+            }
+        }
+        return paths
+    }
+
+    /// Os artefatos das raízes acima de `minimumSize`, com o tamanho.
+    func artifacts(
+        in roots: [String],
+        minimumSize: Int64 = ProjectCleaningService.minimumSize,
+        ignoring pids: Set<Int32> = [],
+        progress: (@Sendable (String) -> Void)? = nil
+    ) async -> [(path: String, size: Int64)] {
+        let active = await activeProjectPaths(roots: roots, ignoring: pids)
         let folders = await runBlocking { Self.artifactFolders(underRoots: roots, activeProjectPaths: active ?? Set(roots)) }
         progress?(String(localized: "Measuring \(folders.count) paths…"))
         // Reaproveita a medição de pastas que não mudaram desde o último scan:
@@ -158,38 +226,27 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
         let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: folders, reuseUnchanged: true)
         return folders.compactMap { path in
             let size = sizes[path] ?? 0
-            return size > Self.minimumSize ? (path, size) : nil
+            return size > minimumSize ? (path, size) : nil
         }
     }
 
-    func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
-        Logger.shared.log("Scanning projects for build artifacts...", level: .info)
-
-        let found = await candidates(roots: roots(), progress: progress)
-        let items = found
-            .map { "\(($0.path as NSString).abbreviatingWithTildeInPath) (\(fileHelper.formatBytes($0.size)))" }
-
-        return ScanResult(
-            category: category,
-            estimatedSize: found.reduce(0) { $0 + $1.size },
-            itemCount: items.count,
-            items: items,
-            pathSizes: Dictionary(uniqueKeysWithValues: found.map { ($0.path, $0.size) })
-        )
-    }
-
-    func clean() async -> CleaningResult {
+    /// Manda para o Lixo os artefatos das raízes (só os de `only`, se dado).
+    /// A medição pode demorar: confere uso e marcadores de novo antes de mover.
+    func cleanArtifacts(
+        in roots: [String],
+        only: Set<String>? = nil,
+        minimumSize: Int64 = ProjectCleaningService.minimumSize,
+        ignoring pids: Set<Int32> = []
+    ) async -> CleaningResult {
         let startTime = Date()
         var bytesRemoved: Int64 = 0
         var filesRemoved = 0
         var errors: [String] = []
 
-        let roots = roots()
-        let measured = await candidates(roots: roots)
-        // A medição pode demorar: verifica uso e marcadores novamente antes de mover.
-        let active = await activeProjectPaths(roots: roots)
+        let measured = await artifacts(in: roots, minimumSize: minimumSize, ignoring: pids)
+        let active = await activeProjectPaths(roots: roots, ignoring: pids)
         let eligible = await runBlocking { Set(Self.artifactFolders(underRoots: roots, activeProjectPaths: active ?? Set(roots))) }
-        for (path, size) in measured where eligible.contains(path) {
+        for (path, size) in measured where eligible.contains(path) && (only?.contains(path) ?? true) {
             if fileHelper.trashItem(atPath: path) {
                 bytesRemoved += size
                 filesRemoved += 1
@@ -207,5 +264,25 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
             executionTime: Date().timeIntervalSince(startTime),
             success: errors.isEmpty
         )
+    }
+
+    func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
+        Logger.shared.log("Scanning projects for build artifacts...", level: .info)
+
+        let found = await artifacts(in: roots(), progress: progress)
+        let items = found
+            .map { "\(($0.path as NSString).abbreviatingWithTildeInPath) (\(fileHelper.formatBytes($0.size)))" }
+
+        return ScanResult(
+            category: category,
+            estimatedSize: found.reduce(0) { $0 + $1.size },
+            itemCount: items.count,
+            items: items,
+            pathSizes: Dictionary(uniqueKeysWithValues: found.map { ($0.path, $0.size) })
+        )
+    }
+
+    func clean() async -> CleaningResult {
+        await cleanArtifacts(in: roots())
     }
 }
