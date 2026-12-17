@@ -32,3 +32,46 @@ final class TimeMachineSnapshotTests: XCTestCase {
         XCTAssertNil(SystemDataCleaningService.timeMachineDeletionScript(listing: hostile, aggressiveMode: true))
     }
 }
+
+/// System Data não mexe em `node_modules` (#31): ele apagava de vez, sem o
+/// `package.json` ao lado e montando um `find` com o caminho no shell. Esse
+/// lixo é do Project Builds, que exige o marcador e manda para o Lixo.
+final class SystemDataNodeModulesTests: XCTestCase {
+    private static let source: String = {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let url = root.appendingPathComponent("Services/SystemDataCleaningService.swift")
+        return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    }()
+
+    func testSystemDataNoLongerRemovesNodeModules() {
+        XCTAssertFalse(Self.source.isEmpty)
+        let code = Self.source.split(separator: "\n").filter {
+            !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+        }.joined(separator: "\n")
+        XCTAssertFalse(code.contains("node_modules"), "node_modules é do Project Builds, não do System Data")
+        XCTAssertFalse(code.contains("cleanNodeModules"))
+    }
+
+    /// Nenhum `find` com caminho interpolado chega ao shell.
+    func testNoInterpolatedFindReachesTheShell() {
+        XCTAssertNil(Self.source.range(of: #""find \\("#, options: .regularExpression))
+    }
+
+    /// `node_modules` solto (sem `package.json`) no Desktop fica; com o
+    /// manifesto, quem o acha é o Project Builds — que move para o Lixo.
+    func testLooseNodeModulesStayAndProjectBuildsOwnsTheRest() throws {
+        let fm = FileManager.default
+        let desktop = fm.temporaryDirectory.appendingPathComponent("maclimpo-desktop-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: desktop) }
+        try fm.createDirectory(at: desktop.appendingPathComponent("loose/node_modules/x"), withIntermediateDirectories: true)
+        XCTAssertEqual(ProjectCleaningService.artifactFolders(under: desktop.path), [])
+        try fm.createDirectory(at: desktop.appendingPathComponent("app/node_modules/x"), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: desktop.appendingPathComponent("app/package.json"))
+        XCTAssertEqual(
+            ProjectCleaningService.artifactFolders(under: desktop.path).map { URL(fileURLWithPath: $0).lastPathComponent },
+            ["node_modules"]
+        )
+        XCTAssertEqual(CleaningCategory.development.removal, .trash)
+    }
+}
