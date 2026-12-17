@@ -47,9 +47,11 @@ struct CleaningScreen: View {
                 Text("of \(Bytes.text(run.estimatedTotal))")
                     .font(.system(size: 12)).foregroundStyle(style.secondary).monospacedDigit()
             }
-            ProgressView(value: Double(run.results.count), total: Double(max(1, run.categories.count)))
-                .progressViewStyle(.linear)
+            PopoverProgressBar(value: Double(run.results.count) / Double(max(1, run.categories.count)),
+                               flowing: !run.isFinished, height: 8)
+                .accessibilityElement()
                 .accessibilityLabel("Cleaning")
+                .accessibilityValue("\(run.results.count) of \(run.categories.count)")
             Text("\(run.results.count) of \(run.categories.count) categories done · you can close the popover, the cleanup goes on")
                 .font(.system(size: 12))
                 .foregroundStyle(style.secondary)

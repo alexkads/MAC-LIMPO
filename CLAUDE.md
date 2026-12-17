@@ -41,6 +41,15 @@ came back — with relocation on, the installer follows Spotlight to any existin
 of the bundle id and overwrites the dev build as root instead of installing to
 `/Applications`.
 
+**App Intents metadata:** Shortcuts/Spotlight/Siri only see the intents if the bundle has
+`Contents/Resources/Metadata.appintents`. `swift build` (Swift Build) extracts the
+`.swiftconstvalues` but doesn't run `appintentsmetadataprocessor`; `bundle-app.sh` runs it
+on the release intermediates and fails if nothing comes out. Without full Xcode (CLT only,
+the `install.sh` path) the app ships without it — the intents still compile, the system
+just doesn't list them. App Shortcut phrases are translated in
+`Localization/AppShortcuts.xcstrings` (keys use `${applicationName}`/`${category}`;
+`LocalizationTests` checks the parameters survive).
+
 Anything added under `Installer/` or `Scripts/` must stay in the `exclude:` list in
 `Package.swift`, or SPM warns about unhandled files on every build.
 
@@ -100,6 +109,16 @@ Full-disk map: summary by file category, native folder tree, file-type panel, la
 - The window is hosted by an `NSHostingController` with `sceneBridgingOptions = [.toolbars, .title]`, so `.toolbar` in `DiskXRayWindowView` becomes the window's native `NSToolbar`.
 - `Models/DiskXRay.swift` — `DiskOverview` (APFS container from `diskutil apfs list -plist`) and `Firmlinks`.
 
+### System integration
+
+- `Intents/MACLIMPOIntents.swift`: `CleaningCategoryEntity` (`AppEntity` + `IndexedEntity`, id = rawValue, indexed in Spotlight at launch), intents to scan, measure/clean one category (always `requestConfirmation`, text from `CleanCategoryIntent.confirmation` — must match `CleaningCategory.removal`), free space, Apple Intelligence advice, open popover/Disk X-Ray (`AppDelegate.shared`; `NSApp.delegate` is SwiftUI's proxy). After cleaning, intents post `.macLimpoCategoriesCleaned` and the popover rescans. WidgetKit/ControlWidget need a sandboxed `.appex` + App Group signed with a Team ID (SPM can't build extensions) — not done; Control Center can run the intents through the system "Shortcut" control.
+- `Services/CleaningNotifications.swift`: a run that finishes with the popover closed notifies, with **Show Result** and (if something went to the Trash) **Empty Trash…**, which only opens Review — never deletes from a notification.
+- The popover's `MenuBarViewModel` is created by `AppDelegate` at launch (`menuModel`), so the first scan runs before the first click.
+
+### Metal in the UI
+
+`Utilities/MetalBar.swift`: one fragment shader (compiled at runtime from a string, like `TreemapMetal`; `MetalBarTests` catches compile errors that would otherwise silently fall back to the SwiftUI bar) draws the disk bar (`DiskBar`: segments grow to the value, a sheen passes over "can free" twice then stops), `PopoverProgressBar` (first scan; cleaning with `flowing` = running stripes, sparkles, lit front; indeterminate pulse) and the Disk X-Ray scan progress. The `MTKView` pauses whenever nothing moves (no GPU at rest) and when it has no window. Reduce Motion → no animation; Reduce Transparency / Increase Contrast → no sheen or neon halo. `MetalBarRenderer.warmUp()` compiles the shader off the main thread at launch. `cacheDisplay` doesn't see it: snapshots compose `MetalBarView.snapshotImage()` (`AppDelegate.composeMetalBars`). SwiftUI `ShaderLibrary` isn't used because it needs a precompiled `.metallib` (a runtime-serialized dynamic library with `[[stitchable]]` functions fails Metal validation).
+
 ### Hang watchdog
 
 `Utilities/HangWatchdog.swift`, started in `applicationDidFinishLaunching`: a dedicated `Thread` (not GCD, not the cooperative pool — it must not starve with the app) pings the main queue every 0.5 s; if the main thread doesn't answer for 2 s it runs `/usr/bin/sample` on the app and writes `~/Library/Logs/MAC-LIMPO/hang-<date>.txt` (once per hang, newest 10 kept) and logs how long the hang lasted. macOS keeps no hang report for a menu-bar app, so this file is where to look when someone says the popover froze.
@@ -126,7 +145,7 @@ MkDocs Material in `docs/` (+ `overrides/` for Open Graph/JSON-LD), English and 
 
 ### Development hooks (env vars)
 
-`MACLIMPO_THEME`, `MACLIMPO_APPEARANCE=light|dark`, `MACLIMPO_OPEN_XRAY=1`, `MACLIMPO_XRAY_ROOT=<folder>`, `MACLIMPO_XRAY_LOGICAL=1`, `MACLIMPO_XRAY_3D=1|0`, `MACLIMPO_XRAY_HOVER=<x>,<y>` (pointer at a map fraction, for the 3D tooltip), `MACLIMPO_XRAY_DEMO=1`, `MACLIMPO_XRAY_MAGNIFY=<factor>`, `MACLIMPO_XRAY_FOCUS=<file name>` (select + Magnify to Selection), `MACLIMPO_XRAY_SELECT=<name>` (select as the tree does), `MACLIMPO_SNAPSHOT=<png>` / `MACLIMPO_SNAPSHOT_POPOVER=<png>` with `MACLIMPO_SNAPSHOT_DELAY`, `MACLIMPO_WELCOME=1|0` (force/suppress the welcome balloon), `MACLIMPO_UPDATE_URL=<url|file://>` (update manifest), `MACLIMPO_UPDATE_INSTALLER=<url|file://>` (install script used to update), `MACLIMPO_POPOVER_SCREEN=review|cleaning|result|settings` (opens that popover screen after the first scan; `cleaning`/`result` are a fake run that deletes nothing — for snapshots), `MACLIMPO_FORCE_HANG=<seconds>` (blocks the main thread 2 s after launch, to test the hang watchdog). Snapshots use `cacheDisplay`, which does **not** render Liquid Glass materials — verify glass on screen.
+`MACLIMPO_THEME`, `MACLIMPO_APPEARANCE=light|dark`, `MACLIMPO_OPEN_XRAY=1`, `MACLIMPO_OPEN_POPOVER=<seconds>` (opens the real popover after the delay — capture it with `screencapture -l <window id>` to see glass and Metal), `MACLIMPO_XRAY_ROOT=<folder>`, `MACLIMPO_XRAY_LOGICAL=1`, `MACLIMPO_XRAY_3D=1|0`, `MACLIMPO_XRAY_HOVER=<x>,<y>` (pointer at a map fraction, for the 3D tooltip), `MACLIMPO_XRAY_DEMO=1`, `MACLIMPO_XRAY_MAGNIFY=<factor>`, `MACLIMPO_XRAY_FOCUS=<file name>` (select + Magnify to Selection), `MACLIMPO_XRAY_SELECT=<name>` (select as the tree does), `MACLIMPO_SNAPSHOT=<png>` / `MACLIMPO_SNAPSHOT_POPOVER=<png>` with `MACLIMPO_SNAPSHOT_DELAY`, `MACLIMPO_WELCOME=1|0` (force/suppress the welcome balloon), `MACLIMPO_UPDATE_URL=<url|file://>` (update manifest), `MACLIMPO_UPDATE_INSTALLER=<url|file://>` (install script used to update), `MACLIMPO_POPOVER_SCREEN=review|cleaning|result|settings` (opens that popover screen after the first scan; `cleaning`/`result` are a fake run that deletes nothing — for snapshots), `MACLIMPO_FORCE_HANG=<seconds>` (blocks the main thread 2 s after launch, to test the hang watchdog), `MACLIMPO_MEASURE=<json>` with `MACLIMPO_MEASURE_OPEN_DELAY=<s>` (renders the popover off-screen after the delay, writes launch/first-scan/slowest-scan/main-thread-stall timings once both are done, then exits — measure with the release binary, run several times). Snapshots use `cacheDisplay`, which does **not** render Liquid Glass materials — verify glass on screen.
 
 ## Conventions
 

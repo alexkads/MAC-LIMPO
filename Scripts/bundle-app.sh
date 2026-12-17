@@ -159,6 +159,52 @@ else
     echo "warning: Assets.xcassets não encontrado — seguindo sem ícone customizado."
 fi
 
+# ---------------------------------------------------------------- App Intents
+
+# Os App Intents (Atalhos, Spotlight, Siri, Apple Intelligence) só aparecem no
+# sistema se o bundle levar Contents/Resources/Metadata.appintents. O Xcode o
+# gera com o appintentsmetadataprocessor, a partir dos valores constantes que o
+# compilador extrai dos tipos do App Intents (.swiftconstvalues). O `swift
+# build` atual (Swift Build) já extrai esses valores, mas não roda o
+# processador: rodamos aqui. Sem o Xcode completo (só as Command Line Tools,
+# caso do install.sh) ou com um SwiftPM antigo, o app sai sem os atalhos.
+INTENTS_DIR="$PWD/.build/appintents"
+CONFIG_DIR="$(echo "$CONFIGURATION" | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }')"  # release → Release
+OBJECTS=$(find "$PWD/.build" -type d -path "*/$CONFIG_DIR/${APP_NAME}-p.build/Objects-normal/arm64" 2>/dev/null | head -1 || true)
+if [ -n "$OBJECTS" ] && ls "$OBJECTS"/*.swiftconstvalues > /dev/null 2>&1 && [ -f "$OBJECTS/$APP_NAME.SwiftFileList" ] \
+    && xcrun --find appintentsmetadataprocessor > /dev/null 2>&1; then
+    echo "==> Gerando Metadata.appintents"
+    rm -rf "$INTENTS_DIR"
+    mkdir -p "$INTENTS_DIR"
+    ls "$OBJECTS"/*.swiftconstvalues > "$INTENTS_DIR/constvalues.txt"
+    TOOLCHAIN="$(dirname "$(dirname "$(dirname "$(xcrun --find swiftc)")")")"
+    XCODE_BUILD="$(xcodebuild -version 2>/dev/null | awk '/Build version/ { print $3 }')"
+    xcrun appintentsmetadataprocessor \
+        --output "$INTENTS_DIR/out" \
+        --toolchain-dir "$TOOLCHAIN" \
+        --module-name "$(echo "$APP_NAME" | tr '-' '_')" \
+        --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" \
+        --xcode-version "${XCODE_BUILD:-unknown}" \
+        --platform-family macOS \
+        --deployment-target 26.6 \
+        --target-triple "arm64-apple-macos26.6" \
+        --source-file-list "$OBJECTS/$APP_NAME.SwiftFileList" \
+        --swift-const-vals-list "$INTENTS_DIR/constvalues.txt" \
+        --binary-file "$APP/Contents/MacOS/$APP_NAME" \
+        --force > "$INTENTS_DIR/processor.log" 2>&1 || {
+        tail -20 "$INTENTS_DIR/processor.log" >&2
+        echo "error: o appintentsmetadataprocessor falhou (log em $INTENTS_DIR/processor.log)." >&2
+        exit 1
+    }
+    if [ ! -f "$INTENTS_DIR/out/Metadata.appintents/extract.actionsdata" ]; then
+        echo "error: Metadata.appintents não foi gerado — os atalhos não apareceriam no sistema." >&2
+        exit 1
+    fi
+    cp -R "$INTENTS_DIR/out/Metadata.appintents" "$APP/Contents/Resources/"
+else
+    echo "note: sem o Xcode completo, o app sai sem Metadata.appintents (Atalhos/Spotlight não veem os intents)."
+fi
+
 # ---------------------------------------------------------------- idiomas
 
 # Inglês (base) e português do Brasil. Os catálogos viram en.lproj/ e

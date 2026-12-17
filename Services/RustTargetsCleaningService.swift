@@ -135,12 +135,19 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// tamanhos são medidos em lote, atrás do `duGate` global.
     private func findTargets(progress: (@Sendable (String) -> Void)?, measuringKept: Bool = false)
         async -> (candidates: [Candidate], kept: [(plan: KeptPlan, size: Int64)]) {
-        let discovery = await runBlockingCancellable { flag in self.discover(cancellation: flag) }
+        let discoveryStart = Date()
+        // A pessoa espera por esta lista no popover: em `.utility` o macOS
+        // estrangula o I/O da busca atrás das outras categorias, que leem o
+        // mesmo disco na primeira verificação.
+        let discovery = await runBlockingCancellable(qos: .userInitiated) { flag in self.discover(cancellation: flag) }
+        LaunchMetrics.shared.record("RustTargets.discover", seconds: Date().timeIntervalSince(discoveryStart))
         let found = discovery.plans
         let kept = measuringKept ? discovery.kept : []
         let paths = found.flatMap(\.paths) + kept.flatMap(\.paths)
         progress?(String(localized: "Measuring \(paths.count) paths…"))
+        let sizesStart = Date()
         let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: paths)
+        LaunchMetrics.shared.record("RustTargets.sizes(\(paths.count))", seconds: Date().timeIntervalSince(sizesStart))
         let candidates = found.compactMap { plan in
             let pathSizes = plan.paths.map { ($0, sizes[$0] ?? 0) }
             let size = pathSizes.reduce(Int64(0)) { $0 + $1.1 }
@@ -155,34 +162,64 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// Descobre manifestos, incluindo membros de workspaces e projetos Tauri.
     /// Não segue links nem percorre caches/saídas de build ou dependências.
     static func projectManifests(under root: String, cancellation: CancellationFlag? = nil) -> [String] {
-        let fm = FileManager.default
-        guard let walker = fm.enumerator(at: URL(fileURLWithPath: root),
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsPackageDescendants]) else { return [] }
-        let excluded: Set<String> = ["target", "node_modules", "Pods", "DerivedData", "dist", "build", "vendor"]
-        var manifests: [String] = []
-        let rootManifest = URL(fileURLWithPath: root).appendingPathComponent("Cargo.toml")
+        nonisolated(unsafe) var manifests: [String] = []
+        let rootURL = URL(fileURLWithPath: root)
+        let rootManifest = rootURL.appendingPathComponent("Cargo.toml")
         if isRegularFile(rootManifest) { manifests.append(rootManifest.path) }
+        // Cada pasta de primeiro nível num worker: a árvore de projetos é larga
+        // e, em série, a leitura ficava esperando o disco (que outras
+        // categorias também leem na primeira verificação).
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: rootURL, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey]
+        )) ?? []
+        var folders: [URL] = []
+        for url in children {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if values?.isSymbolicLink == true || values?.isDirectory != true { continue }
+            if !isSkippedProjectFolder(url) { folders.append(url) }
+        }
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: folders.count) { index in
+            if cancellation?.isCancelled == true { return }
+            let found = Self.manifests(inProjectFolder: folders[index], cancellation: cancellation)
+            lock.withLock { manifests += found }
+        }
+        return Array(Set(manifests.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })).sorted()
+    }
+
+    /// Pastas que a busca de manifestos não percorre: ocultas (menos as que
+    /// guardam worktrees de agentes, `.claude/worktrees`, `.codex/worktrees`,
+    /// e as worktrees do Git em pasta oculta, como `RecordarFotos/.wt-vlb-63`:
+    /// sem isso o build-dir delas fica sem dono e some da lista por 14 dias),
+    /// saídas de build, dependências e o próprio `target/` do cargo.
+    private static func isSkippedProjectFolder(_ url: URL) -> Bool {
+        let excluded: Set<String> = ["target", "node_modules", "Pods", "DerivedData", "dist", "build", "vendor"]
+        let name = url.lastPathComponent
+        let hiddenSkipped = name.hasPrefix(".") && !worktreeContainers.contains(name) && !isGitWorktree(url.path)
+        return hiddenSkipped || excluded.contains(name) || isCargoTargetDirectory(url.path)
+    }
+
+    /// Os `Cargo.toml` em `folder` e abaixo dele. Não segue links nem percorre
+    /// caches/saídas de build ou dependências.
+    private static func manifests(inProjectFolder folder: URL, cancellation: CancellationFlag?) -> [String] {
+        var manifests: [String] = []
+        let ownManifest = folder.appendingPathComponent("Cargo.toml")
+        if isRegularFile(ownManifest) { manifests.append(ownManifest.path) }
+        guard let walker = FileManager.default.enumerator(at: folder,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsPackageDescendants]) else { return manifests }
         while let url = walker.nextObject() as? URL {
             if cancellation?.isCancelled == true { break }
-            let name = url.lastPathComponent
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             if values?.isSymbolicLink == true {
                 walker.skipDescendants()
             } else if values?.isDirectory == true {
-                // Pastas ocultas ficam de fora, menos as que guardam worktrees de
-                // agentes (`.claude/worktrees`, `.codex/worktrees`): cada uma é
-                // uma cópia do projeto com o próprio `target/`.
-                // Também entram as worktrees do Git guardadas em pasta oculta
-                // (`RecordarFotos/.wt-vlb-projetor-63`): sem isso o build-dir
-                // delas fica sem dono e some da lista por 14 dias.
-                let hiddenSkipped = name.hasPrefix(".") && !worktreeContainers.contains(name) && !isGitWorktree(url.path)
-                if hiddenSkipped || excluded.contains(name) || isCargoTargetDirectory(url.path) { walker.skipDescendants() }
-            } else if name == "Cargo.toml", isRegularFile(url) {
+                if isSkippedProjectFolder(url) { walker.skipDescendants() }
+            } else if url.lastPathComponent == "Cargo.toml", isRegularFile(url) {
                 manifests.append(url.path)
             }
         }
-        return Array(Set(manifests.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })).sorted()
+        return manifests
     }
 
     private static func isRegularFile(_ url: URL) -> Bool {
@@ -207,52 +244,53 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     func discover(cancellation: CancellationFlag? = nil) -> Discovery {
         guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
         let root = fileHelper.expandPath(projectRoot)
-        var found: [TargetPlan] = []
-        for manifest in Self.projectManifests(under: root, cancellation: cancellation) {
-            if cancellation?.isCancelled == true { break }
-            let directory = (manifest as NSString).deletingLastPathComponent
-            let result = runCargo(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path", manifest], at: directory, cancellation: cancellation)
-            if result.exitCode == 0,
-               let metadata = try? JSONDecoder().decode(CargoMetadata.self, from: Data(result.output.utf8)) {
-                let workspace = URL(fileURLWithPath: metadata.workspace_root).resolvingSymlinksInPath().path
-                // Exige uma marca do Cargo ou a impressão de builds antigos.
-                // Fontes e ancestrais do workspace nunca são saídas geradas.
-                let valid = [metadata.target_directory, metadata.build_directory].compactMap { $0 }.map {
-                    URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
-                }.filter { canonical in
-                    !ScanResult.containsPath(workspace, in: canonical)
-                        && !Self.containsSources(canonical, metadata: metadata)
-                        && (Self.hasCargoCacheTag(canonical) || Self.isLegacyCargoCache(canonical))
-                }
-                if let path = valid.first {
-                    // `cargo clean` só cobre as duas pastas juntas se ambas forem do Cargo novo.
-                    let tagged = valid.allSatisfy { Self.hasCargoCacheTag($0) }
-                    // Só o build-dir (`~/.cargo/build/<hash>`): o nome é o do workspace.
-                    let name = ScanResult.containsPath(path, in: root) || !ScanResult.containsPath(workspace, in: root)
-                        ? Self.displayPath(path, under: root)
-                        : Self.displayPath(workspace, under: root) + " → " + (path as NSString).abbreviatingWithTildeInPath
-                    found.append(TargetPlan(path: path, buildPath: valid.dropFirst().first,
-                                            displayName: name,
-                                            manifestPath: manifest, workingDirectory: directory, usesCargoClean: tagged))
-                }
-            } else {
-                // Cargo ausente/toolchain indisponível: ainda reconhece o target
-                // convencional por suas duas marcas, sem adivinhar configs TOML.
-                let path = (directory as NSString).appendingPathComponent("target")
-                if Self.isCargoTargetDirectory(path) {
-                    found.append(TargetPlan(path: path, displayName: Self.displayPath(path, under: root),
-                                            manifestPath: nil, workingDirectory: nil))
-                }
-                logger.log("Não foi possível consultar Cargo metadata em \(directory): \(result.error)", level: .debug)
+        // Um `cargo metadata` por manifesto custa ~70 ms; com centenas de
+        // `Cargo.toml` (membros de workspaces, worktrees) eram mais de 80 s em
+        // série. Agora rodam em paralelo e um manifesto que já apareceu como
+        // membro de um workspace resolvido é pulado: o target é o mesmo.
+        // As pastas ocultas da home e os scratchpads de agentes são percorridos
+        // ao mesmo tempo que os projetos (eram ~20 s depois deles, em série).
+        let extras = ExtraTargets()
+        let extrasDone = DispatchGroup()
+        DispatchQueue.global(qos: .userInitiated).async(group: extrasDone) {
+            let started = Date()
+            let hidden = Self.hiddenCargoTargets(inHome: self.home)
+            extras.set(hidden: hidden)
+            LaunchMetrics.shared.record("RustTargets.hidden", seconds: Date().timeIntervalSince(started))
+        }
+        DispatchQueue.global(qos: .userInitiated).async(group: extrasDone) {
+            let started = Date()
+            extras.set(agentTemp: Self.fingerprintedTargets(under: self.agentTempRoot, maxDepth: 6))
+            LaunchMetrics.shared.record("RustTargets.agentTemp", seconds: Date().timeIntervalSince(started))
+        }
+        let walkStart = Date()
+        let manifests = Self.projectManifests(under: root, cancellation: cancellation)
+        LaunchMetrics.shared.record("RustTargets.walk(\(manifests.count))", seconds: Date().timeIntervalSince(walkStart))
+        let cargoStart = Date()
+        let resolution = ManifestResolution(count: manifests.count)
+        // Os mais rasos primeiro: a raiz do workspace costuma estar acima dos
+        // membros, e resolvê-la antes cobre todos eles de uma vez.
+        let order = manifests.indices.sorted {
+            (manifests[$0].split(separator: "/").count, $0) < (manifests[$1].split(separator: "/").count, $1)
+        }
+        let workers = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount))
+        DispatchQueue.concurrentPerform(iterations: workers) { _ in
+            while let index = resolution.next(in: order) {
+                if cancellation?.isCancelled == true { return }
+                let manifest = manifests[index]
+                if resolution.isCovered(manifest) { continue }
+                resolution.store(index, resolveManifest(manifest, root: root, cancellation: cancellation, resolution: resolution))
             }
         }
+        var found = resolution.plans
+        LaunchMetrics.shared.record("RustTargets.cargo(\(resolution.invocations))", seconds: Date().timeIntervalSince(cargoStart))
+        extrasDone.wait()
         guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
         var kept: [KeptPlan] = []
-        found += Self.hiddenCargoTargets(inHome: home).map {
+        found += extras.hidden.map {
             TargetPlan(path: $0.path, displayName: $0.displayName, manifestPath: nil, workingDirectory: nil)
         }
-        guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
-        found += Self.fingerprintedTargets(under: agentTempRoot, maxDepth: 6).map {
+        found += extras.agentTemp.map {
             TargetPlan(path: $0, displayName: Self.displayPath($0, under: (agentTempRoot as NSString).deletingLastPathComponent),
                        manifestPath: nil, workingDirectory: nil)
         }
@@ -296,6 +334,103 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                          kept: keptUnique.values.sorted { $0.paths[0] < $1.paths[0] })
     }
 
+    /// O plano de um manifesto (nil se não tem saída do Cargo a limpar).
+    private func resolveManifest(_ manifest: String, root: String, cancellation: CancellationFlag?,
+                                 resolution: ManifestResolution) -> TargetPlan? {
+        let directory = (manifest as NSString).deletingLastPathComponent
+        let result = runCargo(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path", manifest], at: directory, cancellation: cancellation)
+        if result.exitCode == 0,
+           let metadata = try? JSONDecoder().decode(CargoMetadata.self, from: Data(result.output.utf8)) {
+            let workspace = URL(fileURLWithPath: metadata.workspace_root).resolvingSymlinksInPath().path
+            resolution.cover(metadata.packages.map { URL(fileURLWithPath: $0.manifest_path).resolvingSymlinksInPath().path })
+            // Exige uma marca do Cargo ou a impressão de builds antigos.
+            // Fontes e ancestrais do workspace nunca são saídas geradas.
+            let valid = [metadata.target_directory, metadata.build_directory].compactMap { $0 }.map {
+                URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
+            }.filter { canonical in
+                !ScanResult.containsPath(workspace, in: canonical)
+                    && !Self.containsSources(canonical, metadata: metadata)
+                    && (Self.hasCargoCacheTag(canonical) || Self.isLegacyCargoCache(canonical))
+            }
+            if let path = valid.first {
+                // `cargo clean` só cobre as duas pastas juntas se ambas forem do Cargo novo.
+                let tagged = valid.allSatisfy { Self.hasCargoCacheTag($0) }
+                // Só o build-dir (`~/.cargo/build/<hash>`): o nome é o do workspace.
+                let name = ScanResult.containsPath(path, in: root) || !ScanResult.containsPath(workspace, in: root)
+                    ? Self.displayPath(path, under: root)
+                    : Self.displayPath(workspace, under: root) + " → " + (path as NSString).abbreviatingWithTildeInPath
+                return TargetPlan(path: path, buildPath: valid.dropFirst().first,
+                                        displayName: name,
+                                        manifestPath: manifest, workingDirectory: directory, usesCargoClean: tagged)
+            }
+        } else {
+            // Cargo ausente/toolchain indisponível: ainda reconhece o target
+            // convencional por suas duas marcas, sem adivinhar configs TOML.
+            let path = (directory as NSString).appendingPathComponent("target")
+            logger.log("Não foi possível consultar Cargo metadata em \(directory): \(result.error)", level: .debug)
+            if Self.isCargoTargetDirectory(path) {
+                return TargetPlan(path: path, displayName: Self.displayPath(path, under: root),
+                                  manifestPath: nil, workingDirectory: nil)
+            }
+        }
+        return nil
+    }
+
+    /// O que as buscas paralelas (pastas ocultas, scratchpads) acharam.
+    private final class ExtraTargets: @unchecked Sendable {
+        private let lock = NSLock()
+        private var hiddenFound: [(path: String, displayName: String)] = []
+        private var agentTempFound: [String] = []
+
+        func set(hidden: [(path: String, displayName: String)]) { lock.withLock { hiddenFound = hidden } }
+        func set(agentTemp: [String]) { lock.withLock { agentTempFound = agentTemp } }
+        var hidden: [(path: String, displayName: String)] { lock.withLock { hiddenFound } }
+        var agentTemp: [String] { lock.withLock { agentTempFound } }
+    }
+
+    /// Resultados da resolução paralela dos manifestos, na ordem da lista.
+    private final class ManifestResolution: @unchecked Sendable {
+        private let lock = NSLock()
+        private var results: [TargetPlan?]
+        private var covered: Set<String> = []
+        private var position = 0
+
+        init(count: Int) {
+            results = Array(repeating: nil, count: count)
+        }
+
+        /// O próximo índice a resolver (fila compartilhada pelos workers).
+        func next(in order: [Int]) -> Int? {
+            lock.withLock {
+                guard position < order.count else { return nil }
+                defer { position += 1 }
+                return order[position]
+            }
+        }
+
+        func isCovered(_ manifest: String) -> Bool {
+            lock.withLock { covered.contains(manifest) }
+        }
+
+        func cover(_ manifests: [String]) {
+            lock.withLock { covered.formUnion(manifests) }
+        }
+
+        func store(_ index: Int, _ plan: TargetPlan?) {
+            lock.withLock {
+                results[index] = plan
+                invocations += 1
+            }
+        }
+
+        /// Quantos `cargo metadata` rodaram (os cobertos por um workspace não contam).
+        private(set) var invocations = 0
+
+        var plans: [TargetPlan] {
+            lock.withLock { results.compactMap(\.self) }
+        }
+    }
+
     /// Pastas `build/<2 hex>/<14 hex>` do Cargo (o `build-dir` de cada workspace).
     static func cargoBuildDirectories(cargoHome: String) -> [String] {
         func isHash(_ path: String, length: Int) -> Bool {
@@ -337,10 +472,15 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             let name = ($0 as NSString).lastPathComponent
             return name.hasPrefix(".") && !skipped.contains(name)
         }
-        return hiddenFolders.flatMap { folder in
-            fingerprintedTargets(under: folder, maxDepth: hiddenDepth).map {
-                ($0, String($0.dropFirst(home.count + (home.hasSuffix("/") ? 0 : 1))))
-            }
+        // Uma pasta oculta por worker (algumas, como ~/.claude, são enormes).
+        nonisolated(unsafe) var found = Array(repeating: [String](), count: hiddenFolders.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: hiddenFolders.count) { index in
+            let targets = fingerprintedTargets(under: hiddenFolders[index], maxDepth: hiddenDepth)
+            lock.withLock { found[index] = targets }
+        }
+        return found.flatMap { $0 }.map {
+            ($0, String($0.dropFirst(home.count + (home.hasSuffix("/") ? 0 : 1))))
         }
     }
 

@@ -29,9 +29,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     var popover: NSPopover!
     var welcomePopover: NSPopover?
     var diskXRayWindow: NSWindow?
+    /// O modelo do popover, criado na abertura: a primeira verificação começa
+    /// logo, e o primeiro clique já encontra os números.
+    private(set) var menuModel: MenuBarViewModel!
     private var updateObservation: AnyCancellable?
+    /// O delegate em uso (o `NSApp.delegate` do SwiftUI é um intermediário):
+    /// os App Intents abrem o popover e o Disk X-Ray por aqui.
+    static weak var shared: AppDelegate?
 
     func applicationDidFinishLaunching(_: Notification) {
+        LaunchMetrics.shared.start()
+        defer { LaunchMetrics.shared.mark("didFinishLaunching") }
         // Garante instância única
         if let bundleID = Bundle.main.bundleIdentifier {
             let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
@@ -51,6 +59,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
         // Oculta o ícone do Dock
         NSApp.setActivationPolicy(.accessory)
+        Self.shared = self
 
         // Grava a pilha em ~/Library/Logs/MAC-LIMPO quando a thread principal
         // trava, para investigar congelamentos que o macOS não registra.
@@ -71,17 +80,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             button.target = self
         }
 
-        // Configura o popover
+        // Configura o popover. O modelo nasce aqui (e não na primeira
+        // renderização do popover): a verificação roda enquanto a pessoa ainda
+        // não clicou.
+        MetalBarRenderer.warmUp()
+        menuModel = MenuBarViewModel()
         popover = NSPopover()
         popover.contentSize = MenuBarView.size
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: MenuBarView(onOpenDiskXRay: { [weak self] in
+        popover.contentViewController = NSHostingController(rootView: MenuBarView(model: menuModel, onOpenDiskXRay: { [weak self] in
             self?.openDiskXRayWindow()
         }))
 
         // Versão nova: ponto no ícone + faixa no popover + notificação (uma vez).
         if Bundle.main.bundleURL.pathExtension == "app" {
             UNUserNotificationCenter.current().delegate = self
+            CleaningNotifications.register()
+            // Atalhos/Spotlight: as categorias como parâmetro das frases e no
+            // índice do Spotlight. Fora da abertura, para não atrasá-la.
+            DispatchQueue.main.async {
+                MACLIMPOShortcuts.updateAppShortcutParameters()
+                IntentSupport.indexInSpotlight()
+            }
         }
         let updater = UpdateChecker.shared
         updateObservation = updater.$state.combineLatest(updater.$dismissedVersion)
@@ -116,9 +136,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 guard let view = window.contentView,
                       let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
                 view.cacheDisplay(in: view.bounds, to: rep)
+                // As barras Metal não aparecem no cacheDisplay: entram por cima.
+                Self.composeMetalBars(into: rep, root: view)
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: popoverPath))
                 window.orderOut(nil)
             }
+        }
+        // MACLIMPO_OPEN_POPOVER=<segundos>: abre o popover de verdade depois do
+        // atraso (para conferir na tela o que o cacheDisplay não mostra: Liquid
+        // Glass e as barras Metal).
+        if let delay = Double(environment["MACLIMPO_OPEN_POPOVER"] ?? "") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.showPopover() }
         }
         if environment["MACLIMPO_OPEN_XRAY"] == "1" {
             openDiskXRayWindow()
@@ -127,6 +155,27 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                     self?.snapshotDiskXRay(to: snapshotPath)
                 }
+            }
+        }
+
+        // Medição (MACLIMPO_MEASURE): abre o popover como um clique faria,
+        // depois de MACLIMPO_MEASURE_OPEN_DELAY segundos (padrão 0).
+        // Medição (MACLIMPO_MEASURE): mostra o conteúdo do popover numa janela
+        // fora da tela (o clique no ícone pode não ser possível: notch, barra
+        // cheia), depois de MACLIMPO_MEASURE_OPEN_DELAY segundos (padrão 0).
+        if LaunchMetrics.shared.isEnabled {
+            let delay = Double(environment["MACLIMPO_MEASURE_OPEN_DELAY"] ?? "") ?? 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                LaunchMetrics.shared.mark("popoverRequested")
+                let window = NSWindow(
+                    contentRect: NSRect(origin: CGPoint(x: -4000, y: -4000), size: MenuBarView.size),
+                    styleMask: [.borderless], backing: .buffered, defer: false
+                )
+                window.contentView = NSHostingView(rootView: MenuBarView(model: self?.menuModel))
+                window.orderFront(nil)
+                window.displayIfNeeded()
+                LaunchMetrics.window = window
+                LaunchMetrics.shared.popoverShown()
             }
         }
 
@@ -224,14 +273,29 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         statusItem?.button?.toolTip = pending ? String(localized: "MAC-LIMPO — update available") : nil
     }
 
-    /// Clique na notificação de versão nova: abre o popover, onde está a faixa.
+    /// Clique numa notificação: abre o popover (a faixa de versão nova está
+    /// lá) e, se for a do fim da limpeza, a tela que a ação pediu.
     nonisolated func userNotificationCenter(
-        _: UNUserNotificationCenter, didReceive _: UNNotificationResponse
+        _: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
+        let action = CleaningNotifications.action(
+            for: response.actionIdentifier, category: response.notification.request.content.categoryIdentifier
+        )
         await MainActor.run {
-            if !self.popover.isShown { self.togglePopover() }
+            self.showPopover()
+            if let action {
+                NotificationCenter.default.post(name: .macLimpoNotificationAction, object: action)
+            }
         }
     }
+
+    /// Mostra o popover (sem fechar se já está aberto).
+    func showPopover() {
+        if !popover.isShown { togglePopover() }
+    }
+
+    /// O popover está à vista (a limpeza que termina com ele fechado avisa).
+    var isPopoverShown: Bool { popover?.isShown ?? false }
 
     /// Mostra a notificação mesmo com o app "em primeiro plano" (um app de
     /// barra de menus quase sempre está).
@@ -282,6 +346,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
     }
 
+    /// Desenha cada `MetalBarView` (desenhada fora da tela) sobre a captura,
+    /// com alfa: o `cacheDisplay` não enxerga camadas Metal.
+    static func composeMetalBars(into rep: NSBitmapImageRep, root: NSView) {
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        func visit(_ node: NSView) {
+            if let bar = node as? MetalBarView, let image = bar.snapshotImage() {
+                var frame = bar.convert(bar.bounds, to: root)
+                if root.isFlipped { frame.origin.y = root.bounds.height - frame.maxY }
+                context.cgContext.draw(image, in: frame)
+            }
+            node.subviews.forEach(visit)
+        }
+        visit(root)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
     private func snapshotDiskXRay(to path: String) {
         // A moldura (superview do conteúdo) inclui a barra de título e a toolbar.
         guard let content = diskXRayWindow?.contentView,
@@ -296,6 +378,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             node.subviews.forEach(compose)
         }
         compose(view)
+        Self.composeMetalBars(into: rep, root: view)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 

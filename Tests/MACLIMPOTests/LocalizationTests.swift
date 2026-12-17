@@ -50,7 +50,7 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testEveryStringHasPortuguese() throws {
-        for catalog in ["Localizable.xcstrings", "InfoPlist.xcstrings"] {
+        for catalog in ["Localizable.xcstrings", "InfoPlist.xcstrings", "AppShortcuts.xcstrings"] {
             let missing = try entries(in: catalog).filter { ($0.portuguese ?? "").isEmpty }.map(\.key)
             XCTAssertEqual(missing, [], "\(catalog): sem tradução pt-BR — rode make strings e traduza")
         }
@@ -60,6 +60,22 @@ final class LocalizationTests: XCTestCase {
         for entry in try entries(in: "Localizable.xcstrings") {
             guard let portuguese = entry.portuguese else { continue }
             XCTAssertEqual(placeholders(portuguese), placeholders(entry.source), "marcadores diferentes em \(entry.key.debugDescription)")
+        }
+    }
+
+    /// As frases do Siri/Spotlight em pt-BR mantêm os parâmetros
+    /// (`${applicationName}`, `${category}`) da frase em inglês.
+    func testAppShortcutPhrasesKeepParameters() throws {
+        func parameters(_ text: String) -> [String] {
+            let regex = try! NSRegularExpression(pattern: #"\$\{[A-Za-z]+\}"#)
+            return regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+                .map { String(text[Range($0.range, in: text)!]) }.sorted()
+        }
+        let phrases = try entries(in: "AppShortcuts.xcstrings")
+        XCTAssertFalse(phrases.isEmpty)
+        for entry in phrases {
+            XCTAssertTrue(entry.key.contains("${applicationName}"), entry.key)
+            XCTAssertEqual(parameters(entry.portuguese ?? ""), parameters(entry.key), entry.key)
         }
     }
 }

@@ -169,18 +169,19 @@ struct DiskBar: View {
         let cleanable = Double(min(max(0, cleanable), max(0, used)))
         let usedOnly = Double(max(0, used)) - cleanable
         VStack(spacing: 7) {
-            GeometryReader { proxy in
-                let width = proxy.size.width
-                HStack(spacing: 2) {
-                    Rectangle().fill(style.used).frame(width: max(0, width * usedOnly / total - 2))
-                    Rectangle().fill(style.cleanable).frame(width: max(cleanable > 0 ? 3 : 0, width * cleanable / total))
-                        .shadow(color: style.isNeon ? style.cleanable : .clear, radius: 4)
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity)
-                .background(style.track)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-            }
+            // Na GPU: os segmentos crescem até o valor e um brilho passa sobre o
+            // que dá para liberar (`MetalBar`).
+            MetalBar(configuration: MetalBarConfiguration(
+                segments: [
+                    .init(fraction: usedOnly / total, color: style.used),
+                    .init(fraction: cleanable > 0 ? max(0.008, cleanable / total) : 0, color: style.cleanable)
+                ],
+                track: style.track,
+                cornerRadius: 5,
+                gap: 2,
+                sheenSegment: 1,
+                glow: style.isNeon ? 1 : 0
+            ))
             .frame(height: 10)
             HStack {
                 legend(style.used, String(localized: "Used \(Bytes.text(Int64(usedOnly + cleanable)))"))
@@ -203,6 +204,27 @@ struct DiskBar: View {
                 .overlay { if outlined { RoundedRectangle(cornerRadius: 2).strokeBorder(style.tertiary, lineWidth: 1) } }
             Text(text).lineLimit(1)
         }
+    }
+}
+
+/// Barra de progresso do tema, na GPU. `flowing` liga o efeito "limpando"
+/// (listras que correm e faíscas); `value == nil` é indeterminado.
+struct PopoverProgressBar: View {
+    var value: Double?
+    var flowing = false
+    var height: CGFloat = 6
+    @Environment(\.popoverStyle) private var style
+
+    var body: some View {
+        MetalBar(configuration: MetalBarConfiguration(
+            segments: [.init(fraction: min(1, max(0, value ?? 0)), color: style.accent)],
+            track: style.track,
+            cornerRadius: height / 2,
+            flowing: flowing,
+            indeterminate: value == nil,
+            glow: style.isNeon ? 0.8 : 0
+        ))
+        .frame(height: height)
     }
 }
 
