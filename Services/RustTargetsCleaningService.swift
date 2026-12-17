@@ -4,17 +4,22 @@ import Foundation
 ///
 /// Separado de `ProjectCleaningService` porque um único `target/` costuma ser a
 /// maior pasta do disco inteiro (dezenas de GB) e ficava diluído no total de
-/// "Project Builds", sem indicar de onde vinha o peso. Tudo aqui é reconstruível
+/// "Project Builds", sem indicar de onde vinha o peso. Tudo nele é reconstruível
 /// com `cargo build` — o próprio cargo marca o diretório com `CACHEDIR.TAG`.
 ///
-/// Além de `~/Projects`, cobre os `CARGO_TARGET_DIR` que instaladores guardam em
-/// pastas ocultas da home (`~/.vintagelightbox/target-gpui`, 11 GB), sem manifesto
-/// ao lado e nem sempre chamados "target".
+/// Além das pastas de projeto (`ProjectRoots`), cobre os `CARGO_TARGET_DIR` que
+/// instaladores guardam em pastas ocultas da home (`~/.<app>/target-<nome>`), sem
+/// manifesto ao lado e nem sempre chamados "target", e os que ficam em `/tmp`.
 final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
     let category: CleaningCategory = .rustTargets
 
-    /// Raiz varrida em busca de crates. Mesma convenção do `ProjectCleaningService`.
-    private let projectRoot: String
+    /// Raízes varridas em busca de crates: as mesmas do `ProjectCleaningService`.
+    private let fixedRoots: [String]?
+
+    private func resolvedRoots() -> [String] {
+        fixedRoots.map { $0.map { URL(fileURLWithPath: fileHelper.expandPath($0)).resolvingSymlinksInPath().path } }
+            ?? ProjectRoots.current()
+    }
     private let home: String
 
     /// Produção inclui todo cache não vazio; testes podem ajustar o limite.
@@ -24,30 +29,35 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// Projetos resolvidos pelo Cargo usam cargo clean (remoção definitiva).
     private let useTrash: Bool
 
-    /// Pasta onde o Claude Code guarda os scratchpads das sessões
-    /// (`claude-<uid>/<projeto>/<sessão>/scratchpad`). Um `CARGO_TARGET_DIR`
-    /// posto ali passa de 20 GB e fica para trás quando a sessão acaba.
-    private let agentTempRoot: String
+    /// Pasta temporária onde ferramentas e agentes põem `CARGO_TARGET_DIR`
+    /// descartáveis (`/tmp/<ferramenta>/…/target`). Eles ficam para trás quando a
+    /// sessão acaba.
+    private let tempRoot: String
 
-    /// Quanto tempo um target de worktree ou scratchpad precisa ficar sem build.
-    private let agentIdleInterval: TimeInterval
+    /// Quanto tempo um target de worktree ou da pasta temporária precisa ficar
+    /// sem build: entre dois builds o lock do Cargo está livre.
+    private let idleInterval: TimeInterval
 
-    /// Pastas ocultas dentro de um projeto que guardam worktrees de agentes.
-    static let worktreeContainers: Set<String> = [".claude", ".codex", ".worktrees"]
+    /// Quantos níveis abaixo de uma pasta oculta de projeto procurar worktrees
+    /// do git (`.algo/worktrees/<nome>`).
+    static let hiddenWorktreeDepth = 2
 
     /// Variáveis extras para o Cargo (testes isolam o `CARGO_HOME`).
     private let cargoEnvironment: [String: String]
 
-    init(useTrash: Bool = true, projectRoot: String = "~/Projects", home: String = NSHomeDirectory(), minimumSize: Int64 = 0,
-         agentTempRoot: String = "/private/tmp/claude-\(getuid())", agentIdleInterval: TimeInterval = 3600,
+    /// `projectRoot`/`projectRoots` fixam as pastas (testes); sem eles vale
+    /// `ProjectRoots.current()` a cada scan.
+    init(useTrash: Bool = true, projectRoot: String? = nil, projectRoots: [String]? = nil, home: String = NSHomeDirectory(),
+         minimumSize: Int64 = 0,
+         tempRoot: String = "/private/tmp", idleInterval: TimeInterval = 3600,
          cargoEnvironment: [String: String] = [:]) {
         self.cargoEnvironment = cargoEnvironment
         self.useTrash = useTrash
-        self.projectRoot = projectRoot
+        self.fixedRoots = projectRoots ?? projectRoot.map { [$0] }
         self.home = home
         self.minimumSize = minimumSize
-        self.agentTempRoot = URL(fileURLWithPath: agentTempRoot).resolvingSymlinksInPath().path
-        self.agentIdleInterval = agentIdleInterval
+        self.tempRoot = URL(fileURLWithPath: tempRoot).resolvingSymlinksInPath().path
+        self.idleInterval = idleInterval
     }
 
     struct TargetPlan: Sendable {
@@ -56,7 +66,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         /// (`build.build-dir`, Cargo 1.91+). As duas pastas são um item só:
         /// medidas juntas, um `cargo clean` para ambas e nenhuma apagada se a
         /// outra estiver com build em andamento. O build-dir em
-        /// `~/.cargo/build/<hash>` não entra aqui: é da categoria Cargo Build Cache.
+        /// `~/.cargo/build/<hash>` não entra neste plano: é da categoria Cargo Build Cache.
         let buildPath: String?
         /// Pastas de outra categoria cujo lock também conta como build em
         /// andamento (o `~/.cargo/build/<hash>` do mesmo workspace: um
@@ -85,7 +95,8 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
 
     /// Por que um cache achado fica fora da limpeza. Aparece na dica da categoria.
     enum KeepReason: Sendable, Equatable {
-        /// Worktree com build há menos de `agentIdleInterval`: uma sessão pode estar nela.
+        /// Worktree ou pasta temporária com build há menos de `idleInterval`:
+        /// uma sessão pode estar nela.
         case recentWorktreeBuild
     }
 
@@ -128,7 +139,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
 
     // MARK: - Descoberta
 
-    /// Resolve as saídas dos manifestos sob projectRoot usando o Cargo.
+    /// Resolve as saídas dos manifestos sob as pastas de projeto usando o Cargo.
     /// Compartilhado por `scan` e `clean` para os dois nunca divergirem.
     ///
     /// A varredura de diretórios bloqueia, então roda fora do pool cooperativo; os
@@ -170,13 +181,13 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             if values?.isSymbolicLink == true {
                 walker.skipDescendants()
             } else if values?.isDirectory == true {
-                // Pastas ocultas ficam de fora, menos as que guardam worktrees de
-                // agentes (`.claude/worktrees`, `.codex/worktrees`): cada uma é
+                // Pastas ocultas ficam de fora, menos as worktrees do git: a
+                // própria pasta (`.wt-feature`) ou uma pasta de qualquer
+                // ferramenta que as guarda (`.algo/worktrees/<nome>`). Cada uma é
                 // uma cópia do projeto com o próprio `target/`.
-                // Também entram as worktrees do Git guardadas em pasta oculta
-                // (`RecordarFotos/.wt-vlb-projetor-63`): sem isso o build-dir
-                // delas fica sem dono e some da lista por 14 dias.
-                let hiddenSkipped = name.hasPrefix(".") && !worktreeContainers.contains(name) && !isGitWorktree(url.path)
+                let hiddenSkipped = name.hasPrefix(".") && name != ".git"
+                    && !isGitWorktree(url.path) && !containsGitWorktree(url.path, depth: hiddenWorktreeDepth)
+                    || name == ".git"
                 if hiddenSkipped || excluded.contains(name) || isCargoTargetDirectory(url.path) { walker.skipDescendants() }
             } else if name == "Cargo.toml", isRegularFile(url) {
                 manifests.append(url.path)
@@ -206,9 +217,15 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// O que limpar e o que fica de fora, com o motivo.
     func discover(cancellation: CancellationFlag? = nil) -> Discovery {
         guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
-        let root = fileHelper.expandPath(projectRoot)
+        let roots = resolvedRoots()
         var found: [TargetPlan] = []
-        for manifest in Self.projectManifests(under: root, cancellation: cancellation) {
+        var seenManifests = Set<String>()
+        for root in roots {
+        // Com uma raiz só o nome fica relativo a ela; com várias, `~/…`.
+        let displayPath: (String) -> String = { path in
+            roots.count == 1 ? Self.displayPath(path, under: root) : (path as NSString).abbreviatingWithTildeInPath
+        }
+        for manifest in Self.projectManifests(under: root, cancellation: cancellation) where seenManifests.insert(manifest).inserted {
             if cancellation?.isCancelled == true { break }
             let directory = (manifest as NSString).deletingLastPathComponent
             let result = runCargo(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path", manifest], at: directory, cancellation: cancellation)
@@ -229,8 +246,8 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                     let tagged = valid.allSatisfy { Self.hasCargoCacheTag($0) }
                     // Só o build-dir (`~/.cargo/build/<hash>`): o nome é o do workspace.
                     let name = ScanResult.containsPath(path, in: root) || !ScanResult.containsPath(workspace, in: root)
-                        ? Self.displayPath(path, under: root)
-                        : Self.displayPath(workspace, under: root) + " → " + (path as NSString).abbreviatingWithTildeInPath
+                        ? displayPath(path)
+                        : displayPath(workspace) + " → " + (path as NSString).abbreviatingWithTildeInPath
                     found.append(TargetPlan(path: path, buildPath: valid.dropFirst().first,
                                             displayName: name,
                                             manifestPath: manifest, workingDirectory: directory, usesCargoClean: tagged))
@@ -240,11 +257,12 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                 // convencional por suas duas marcas, sem adivinhar configs TOML.
                 let path = (directory as NSString).appendingPathComponent("target")
                 if Self.isCargoTargetDirectory(path) {
-                    found.append(TargetPlan(path: path, displayName: Self.displayPath(path, under: root),
+                    found.append(TargetPlan(path: path, displayName: displayPath(path),
                                             manifestPath: nil, workingDirectory: nil))
                 }
                 logger.log("Não foi possível consultar Cargo metadata em \(directory): \(result.error)", level: .debug)
             }
+        }
         }
         guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
         var kept: [KeptPlan] = []
@@ -252,8 +270,8 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
             TargetPlan(path: $0.path, displayName: $0.displayName, manifestPath: nil, workingDirectory: nil)
         }
         guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
-        found += Self.fingerprintedTargets(under: agentTempRoot, maxDepth: 6).map {
-            TargetPlan(path: $0, displayName: Self.displayPath($0, under: (agentTempRoot as NSString).deletingLastPathComponent),
+        found += Self.fingerprintedTargets(under: tempRoot, maxDepth: 6).map {
+            TargetPlan(path: $0, displayName: ($0 as NSString).abbreviatingWithTildeInPath,
                        manifestPath: nil, workingDirectory: nil)
         }
         // O `~/.cargo/build/<hash>` é da categoria Cargo Build Cache. Aqui fica
@@ -269,15 +287,15 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                               workingDirectory: plan.workingDirectory, usesCargoClean: plan.usesCargoClean,
                               lockOnlyPaths: [buildPath])
         }
-        // Worktrees e scratchpads de agentes costumam estar em uso por uma
-        // sessão aberta: entre um build e outro o lock do cargo está livre,
-        // então só entra o que ficou parado por `agentIdleInterval`.
-        let canonicalRoot = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
+        // Worktrees (de qualquer ferramenta) e targets temporários costumam estar
+        // em uso por uma sessão aberta: entre um build e outro o lock do cargo
+        // está livre, então só entra o que ficou parado por `idleInterval`.
+        let canonicalRoots = roots.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
         found.removeAll { plan in
-            let inAgentArea = ScanResult.containsPath(plan.path, in: agentTempRoot)
-                || Self.isInsideWorktreeContainer(plan.path, under: canonicalRoot)
+            let inAgentArea = ScanResult.containsPath(plan.path, in: tempRoot)
+                || canonicalRoots.contains { Self.isInsideWorktreeContainer(plan.path, under: $0) }
                 || Self.isInsideWorktreeContainer(plan.path, under: home)
-            let busy = inAgentArea && plan.paths.contains { Self.wasUsedRecently($0, within: agentIdleInterval) }
+            let busy = inAgentArea && plan.paths.contains { Self.wasUsedRecently($0, within: idleInterval) }
             if busy { kept.append(KeptPlan(paths: plan.paths, displayName: plan.displayName, reason: .recentWorktreeBuild)) }
             return busy
         }
@@ -328,7 +346,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// `~/.cargo/registry` também a tem e é outro cache (categoria Cargo/Rust).
     ///
     /// Desce até `hiddenDepth` níveis: as worktrees de agentes ficam mais fundo
-    /// (`~/.codex/worktrees/<nome>/target`, `…/<nome>/crates/x/target`).
+    /// (`~/.<ferramenta>/worktrees/<nome>/target`, `…/<nome>/crates/x/target`).
     static func hiddenCargoTargets(inHome home: String, hiddenDepth: Int = 5) -> [(path: String, displayName: String)] {
         // `.Trash` guarda o que o próprio app já mandou para a Lixeira; os demais
         // são caches enormes de ferramentas que nunca guardam um `target/`.
@@ -366,14 +384,13 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         }.sorted()
     }
 
-    /// `path` está numa worktree dentro de `root`: de agente (`root/…/.claude/…`)
-    /// ou qualquer checkout cujo `.git` é um arquivo (`git worktree add`), como
-    /// `.wt-<nome>` ou `<repo>-worktrees/<nome>`.
+    /// `path` está numa worktree dentro de `root`: qualquer checkout cujo `.git`
+    /// é um arquivo (`git worktree add`), seja qual for a ferramenta que o criou
+    /// e o nome da pasta (`.wt-<nome>`, `<repo>-worktrees/<nome>`, `.algo/worktrees/<nome>`).
     static func isInsideWorktreeContainer(_ path: String, under root: String) -> Bool {
         guard ScanResult.containsPath(path, in: root) else { return false }
         var current = root
         for component in path.dropFirst(root.count).split(separator: "/") {
-            if worktreeContainers.contains(String(component)) { return true }
             current = (current as NSString).appendingPathComponent(String(component))
             if isGitWorktree(current) { return true }
         }
@@ -384,6 +401,14 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// `gitdir: …`, não uma pasta.
     static func isGitWorktree(_ directory: String) -> Bool {
         isRegularFile(URL(fileURLWithPath: directory).appendingPathComponent(".git"))
+    }
+
+    /// Há uma worktree do git até `depth` níveis abaixo de `directory`? Não segue links.
+    static func containsGitWorktree(_ directory: String, depth: Int) -> Bool {
+        guard depth > 0 else { return false }
+        return subdirectories(of: directory).contains { child in
+            isGitWorktree(child) || containsGitWorktree(child, depth: depth - 1)
+        }
     }
 
     /// Houve build no target há menos de `interval`? Olha só as pastas que o
@@ -607,7 +632,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         let name = plan.displayName
         switch plan.reason {
         case .recentWorktreeBuild:
-            return String(localized: "\(name) (\(size)) — worktree built in the last hour")
+            return String(localized: "\(name) (\(size)) — built in the last hour, may still be in use")
         }
     }
 

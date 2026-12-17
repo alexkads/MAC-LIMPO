@@ -422,7 +422,7 @@ struct MCPServer {
             return await Self.devEnvironment(measure: measure)
         case "project_artifacts":
             let root = try Self.projectPath(arguments)
-            let found = await ProjectCleaningService().artifacts(in: root, minimumSize: 0, ignoring: Self.ownProcesses)
+            let found = await ProjectCleaningService().artifacts(in: [root], minimumSize: 0, ignoring: Self.ownProcesses)
             let total = found.reduce(Int64(0)) { $0 + $1.size }
             return [
                 "project": root,
@@ -447,7 +447,7 @@ struct MCPServer {
                 only = Set(paths.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
             }
             let result = await ProjectCleaningService().cleanArtifacts(
-                in: root,
+                in: [root],
                 only: only,
                 minimumSize: 0,
                 ignoring: Self.ownProcesses
@@ -644,7 +644,7 @@ struct MCPServer {
             let total = ScanResult.totalEstimatedSize(Array(measured.values))
             payload["total_bytes"] = total
             payload["total"] = FileSystemHelper.shared.formatBytes(total)
-            payload["note"] = "development (Project Builds) covers node_modules, bin/obj, .build, build, .dart_tool and .gradle under ~/Projects; rustTargets covers Rust target/ folders."
+            payload["note"] = "development (Project Builds) covers node_modules, bin/obj, .build, build, .dart_tool and .gradle under your project folders (MAC-LIMPO Settings › Project Folders); rustTargets covers Rust target/ folders."
         }
         return payload
     }

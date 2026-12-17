@@ -1,7 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {},
+    "" : {
+
+    },
     " — legacy cache (Trash)" : {
       "localizations" : {
         "pt-BR" : {
@@ -60,7 +62,24 @@
         }
       }
     },
+    "%@ (%@) — built in the last hour, may still be in use" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — built in the last hour, may still be in use"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — build na última hora, pode estar em uso"
+          }
+        }
+      }
+    },
     "%@ (%@) — worktree built in the last hour" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -641,6 +660,16 @@
         }
       }
     },
+    "Added by you" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionada por você"
+          }
+        }
+      }
+    },
     "Adobe Cache" : {
       "localizations" : {
         "pt-BR" : {
@@ -1162,6 +1191,26 @@
         }
       }
     },
+    "Choose a folder that exists." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma pasta que exista."
+          }
+        }
+      }
+    },
+    "Choose a folder where your projects live" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma pasta onde ficam os seus projetos"
+          }
+        }
+      }
+    },
     "Choose what to scan" : {
       "localizations" : {
         "pt-BR" : {
@@ -1636,6 +1685,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comando"
+          }
+        }
+      }
+    },
+    "Common folder" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasta comum"
           }
         }
       }
@@ -2764,6 +2823,16 @@
         }
       }
     },
+    "Git safe.directory" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "safe.directory do Git"
+          }
+        }
+      }
+    },
     "Give Full Disk Access to measure it" : {
       "localizations" : {
         "pt-BR" : {
@@ -3742,12 +3811,38 @@
         }
       }
     },
+    "No project folders found. Add the folder where your code lives." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma pasta de projeto encontrada. Adicione a pasta onde fica o seu código."
+          }
+        }
+      }
+    },
     "No update server answered. Check your internet connection." : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhum servidor de atualização respondeu. Confira sua conexão com a internet."
+          }
+        }
+      }
+    },
+    "Node %@ (old, %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Node %1$@ (old, %2$@)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node %1$@ (antiga, %2$@)"
           }
         }
       }
@@ -4149,6 +4244,26 @@
         }
       }
     },
+    "Project Builds, Rust Targets and .NET look for build output here. Found from common folders and the projects Xcode, VS Code and JetBrains IDEs opened." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project Builds, Rust Targets e .NET procuram saídas de build aqui. Vêm das pastas comuns e dos projetos abertos no Xcode, VS Code e IDEs JetBrains."
+          }
+        }
+      }
+    },
+    "Project Folders" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastas de Projeto"
+          }
+        }
+      }
+    },
     "Proposed Job" : {
       "localizations" : {
         "pt-BR" : {
@@ -4260,6 +4375,36 @@
         }
       }
     },
+    "Recent in JetBrains IDEs" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente nos IDEs JetBrains"
+          }
+        }
+      }
+    },
+    "Recent in VS Code" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente no VS Code"
+          }
+        }
+      }
+    },
+    "Recent in Xcode" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente no Xcode"
+          }
+        }
+      }
+    },
     "Remove" : {
       "localizations" : {
         "pt-BR" : {
@@ -4341,6 +4486,16 @@
         }
       }
     },
+    "Remove from project folders" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirar das pastas de projeto"
+          }
+        }
+      }
+    },
     "Remove local AI model caches (Ollama/LM Studio models need aggressive mode)" : {
       "localizations" : {
         "pt-BR" : {
@@ -4372,6 +4527,16 @@
         }
       }
     },
+    "Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove versões antigas do Node do nvm, fnm, volta, asdf, mise e n (mantém a padrão e a mais nova de cada major)"
+          }
+        }
+      }
+    },
     "Remove old iOS Simulator devices and data" : {
       "localizations" : {
         "pt-BR" : {
@@ -4383,6 +4548,7 @@
       }
     },
     "Remove old nvm Node versions (keeps default and newest per major)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
@@ -5078,6 +5244,16 @@
         }
       }
     },
+    "System folders can't be project folders." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastas do sistema não podem ser pastas de projeto."
+          }
+        }
+      }
+    },
     "Temp Files" : {
       "localizations" : {
         "pt-BR" : {
@@ -5763,6 +5939,16 @@
         }
       }
     },
+    "Your whole home folder is too broad: choose the folder where your projects live." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pasta de início inteira é ampla demais: escolha a pasta onde ficam os seus projetos."
+          }
+        }
+      }
+    },
     "Your whole home, / and ~/Library are refused." : {
       "localizations" : {
         "pt-BR" : {
@@ -6161,6 +6347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "yarn cache clean falhou: %@"
+          }
+        }
+      }
+    },
+    "~/Library holds app data, not projects: its caches have their own categories." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/Library guarda dados de apps, não projetos: os caches dela têm categorias próprias."
           }
         }
       }

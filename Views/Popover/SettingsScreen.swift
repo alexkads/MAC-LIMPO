@@ -70,6 +70,8 @@ struct SettingsScreen: View {
                     .popoverCard(style)
                     .padding(.horizontal, 12)
 
+                    ProjectFoldersSection(viewModel: viewModel)
+
                     PopoverSectionHeader(title: String(localized: "Updates"))
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
