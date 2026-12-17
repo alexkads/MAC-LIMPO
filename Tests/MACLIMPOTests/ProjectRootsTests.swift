@@ -67,7 +67,7 @@ final class ProjectRootsTests: XCTestCase {
 
         XCTAssertEqual(roots.paths(), [path("Documents/GitHub")])
         let service = RustTargetsCleaningService(useTrash: false, projectRoots: roots.paths(), home: home.path,
-                                                 agentTempRoot: path("no-agents"),
+                                                 tempRoot: path("no-temp"),
                                                  cargoEnvironment: ["CARGO_HOME": cargoHome.path])
         XCTAssertEqual(service.discoverTargetDirectories().map { ProjectRoots.canonical($0.path) },
                        [path("Documents/GitHub/app/target")])

@@ -60,7 +60,24 @@
         }
       }
     },
+    "%@ (%@) — built in the last hour, may still be in use" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — built in the last hour, may still be in use"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — build na última hora, pode estar em uso"
+          }
+        }
+      }
+    },
     "%@ (%@) — worktree built in the last hour" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
