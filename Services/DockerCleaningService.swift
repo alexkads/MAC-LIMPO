@@ -197,7 +197,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
     }
 
     /// Path e tamanho da pasta de staging, se ela existir e já estiver obsoleta.
-    private func staleStagedInstaller() -> (path: String, size: Int64)? {
+    private func staleStagedInstaller() async -> (path: String, size: Int64)? {
         let stagingDir = fileHelper.expandPath(stagedInstallerPath)
         let stagedApp = (stagingDir as NSString).appendingPathComponent("Docker.app")
         guard fileHelper.fileExists(atPath: stagedApp) else { return nil }
@@ -208,12 +208,12 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
             logger.log("Docker: atualização pendente em staging; preservada", level: .debug)
             return nil
         }
-        return (stagingDir, fileHelper.sizeOfDirectory(atPath: stagingDir))
+        return (stagingDir, await fileHelper.sizeOfDirectoryAsync(atPath: stagingDir))
     }
 
     /// Move a pasta de staging obsoleta para a Lixeira (remoção direta como fallback).
-    private func cleanStaleStagedInstaller(errors: inout [String]) -> (bytes: Int64, removed: Int) {
-        guard let staged = staleStagedInstaller() else { return (0, 0) }
+    private func cleanStaleStagedInstaller(errors: inout [String]) async -> (bytes: Int64, removed: Int) {
+        guard let staged = await staleStagedInstaller() else { return (0, 0) }
         if fileHelper.trashItem(atPath: staged.path) {
             return (staged.size, 1)
         }
@@ -237,10 +237,10 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         )
     }
 
-    private func scoutCacheSize() -> Int64 {
+    private func scoutCacheSize() async -> Int64 {
         let path = fileHelper.expandPath("~/.docker/scout")
         guard fileHelper.fileExists(atPath: path) else { return 0 }
-        return fileHelper.sizeOfDirectory(atPath: path)
+        return await fileHelper.sizeOfDirectoryAsync(atPath: path)
     }
 
     // MARK: - Scan
@@ -254,7 +254,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         var estimatedSize: Int64 = 0
 
         // Fora da VM, não depende do daemon: instalador em staging já superado.
-        if let staged = staleStagedInstaller(), staged.size > 0 {
+        if let staged = await staleStagedInstaller(), staged.size > 0 {
             items.append("Stale staged update: \(fileHelper.formatBytes(staged.size))")
             estimatedSize += staged.size
         }
@@ -267,7 +267,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         }
 
         if CleaningOptions.shared.dockerFullCleanup {
-            return fullCleanupScan(items: items, estimatedSize: estimatedSize, progress: progress)
+            return await fullCleanupScan(items: items, estimatedSize: estimatedSize, progress: progress)
         }
 
         progress?(String(localized: "Inspecting Docker…"))
@@ -276,7 +276,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
 
         // Containers parados. `docker container prune` remove todos os que não
         // estão de pé (created/exited/dead), não só os "exited".
-        let stopped = shell.execute("docker ps -aq -f status=exited -f status=created -f status=dead | wc -l")
+        let stopped = await shell.executeAsync("docker ps -aq -f status=exited -f status=created -f status=dead | wc -l")
         if let count = Int(stopped.output.trimmingCharacters(in: .whitespacesAndNewlines)), count > 0 {
             items.append("\(count) stopped containers")
             estimatedSize += reclaimable["Containers"] ?? 0
@@ -292,7 +292,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
                 estimatedSize += imageBytes
             }
         } else {
-            let dangling = shell.execute("docker images -f dangling=true -q | wc -l")
+            let dangling = await shell.executeAsync("docker images -f dangling=true -q | wc -l")
             if let count = Int(dangling.output.trimmingCharacters(in: .whitespacesAndNewlines)), count > 0 {
                 items.append("\(count) dangling images")
                 estimatedSize += imageBytes
@@ -371,7 +371,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         }
 
         // Cache do Docker Scout (análise de vulnerabilidades, regenerável).
-        let scout = scoutCacheSize()
+        let scout = await scoutCacheSize()
         if scout > 0 {
             items.append("Docker Scout cache: \(fileHelper.formatBytes(scout))")
             estimatedSize += scout
@@ -395,7 +395,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
     /// volumes são listados um a um — é ali que estão os bancos de dados.
     private func fullCleanupScan(
         items: [String], estimatedSize: Int64, progress: (@Sendable (String) -> Void)?
-    ) -> ScanResult {
+    ) async -> ScanResult {
         var items = items
         var estimatedSize = estimatedSize
         progress?(String(localized: "Measuring everything in Docker…"))
@@ -432,7 +432,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         if networks > 0 {
             items.append("\(networks) networks")
         }
-        let scout = scoutCacheSize()
+        let scout = await scoutCacheSize()
         if scout > 0 {
             items.append("Docker Scout cache: \(fileHelper.formatBytes(scout))")
             estimatedSize += scout
@@ -450,7 +450,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         var errors: [String] = []
 
         // 0. Instalador em staging já superado (fora da VM; não depende do daemon).
-        let staged = cleanStaleStagedInstaller(errors: &errors)
+        let staged = await cleanStaleStagedInstaller(errors: &errors)
         let stagedBytes = staged.bytes
         filesRemoved += staged.removed
 
@@ -476,7 +476,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         if fullCleanup {
             let running = lines("docker ps -q")
             if !running.isEmpty {
-                let stop = shell.execute("docker stop " + running.joined(separator: " "), timeout: 300)
+                let stop = await shell.executeAsync("docker stop " + running.joined(separator: " "), timeout: 300)
                 if stop.exitCode != 0 {
                     errors.append(String(localized: "Failed to stop containers: \(stop.error)"))
                 }
@@ -484,7 +484,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         }
 
         // 1. Containers parados (sem forçar os que estão de pé).
-        let containers = shell.execute("docker container prune -f", timeout: 60)
+        let containers = await shell.executeAsync("docker container prune -f", timeout: 60)
         if containers.exitCode != 0 {
             errors.append(String(localized: "Failed to clean containers: \(containers.error)"))
         } else {
@@ -495,7 +495,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         //    dangling (sem tag). `-a` recupera muito mais, mas exige repull/rebuild.
         let allImages = fullCleanup || CleaningOptions.shared.aggressiveMode
         let imagePrune = allImages ? "docker image prune -a -f" : "docker image prune -f"
-        let images = shell.execute(imagePrune, timeout: 300)
+        let images = await shell.executeAsync(imagePrune, timeout: 300)
         if images.exitCode != 0 {
             errors.append(String(localized: "Failed to clean images: \(images.error)"))
         } else {
@@ -503,13 +503,13 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         }
 
         // 3. Todo o build cache (regenerável, sem risco de perda de dados).
-        let buildCache = shell.execute("docker builder prune -a -f", timeout: 300)
+        let buildCache = await shell.executeAsync("docker builder prune -a -f", timeout: 300)
         if buildCache.exitCode != 0 {
             errors.append(String(localized: "Failed to clean build cache: \(buildCache.error)"))
         }
 
         // 4. Redes sem container anexado. O compose recria a sua no próximo `up`.
-        let networks = shell.execute("docker network prune -f", timeout: 60)
+        let networks = await shell.executeAsync("docker network prune -f", timeout: 60)
         if networks.exitCode != 0 {
             errors.append(String(localized: "Failed to clean networks: \(networks.error)"))
         } else {
@@ -522,13 +522,13 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         //    ou cache de build, um a um — um banco de um compose parado conta como
         //    "não usado" e seria apagado junto por um prune.
         if fullCleanup {
-            let prune = shell.execute("docker volume prune -a -f", timeout: 300)
+            let prune = await shell.executeAsync("docker volume prune -a -f", timeout: 300)
             if prune.exitCode != 0 {
                 errors.append(String(localized: "Failed to remove volumes: \(prune.error)"))
             }
         }
         for volume in localVolumes() where !fullCleanup && volume.isRemovable {
-            let removal = shell.execute("docker volume rm \(volume.name)", timeout: 60)
+            let removal = await shell.executeAsync("docker volume rm \(volume.name)", timeout: 60)
             if removal.exitCode == 0 {
                 filesRemoved += 1
                 logger.log("Volume removido: \(volume.name)", level: .info)
@@ -542,7 +542,7 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
 
         // 6. Cache do Docker Scout (fora da VM; regenerado na próxima análise).
         //    Somado DEPOIS do delta da VM para não ser sobrescrito.
-        let scout = cleanScoutCache(errors: &errors)
+        let scout = await cleanScoutCache(errors: &errors)
         bytesRemoved += scout.bytes
         filesRemoved += scout.removed
 
@@ -561,11 +561,11 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
     }
 
     /// Remove ~/.docker/scout (Lixeira primeiro; remoção direta como fallback).
-    private func cleanScoutCache(errors: inout [String]) -> (bytes: Int64, removed: Int) {
+    private func cleanScoutCache(errors: inout [String]) async -> (bytes: Int64, removed: Int) {
         let scoutPath = fileHelper.expandPath("~/.docker/scout")
         guard fileHelper.fileExists(atPath: scoutPath) else { return (0, 0) }
 
-        let scoutSize = fileHelper.sizeOfDirectory(atPath: scoutPath)
+        let scoutSize = await fileHelper.sizeOfDirectoryAsync(atPath: scoutPath)
         if fileHelper.trashItem(atPath: scoutPath) {
             return (scoutSize, 1)
         }

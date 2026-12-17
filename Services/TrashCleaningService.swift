@@ -13,7 +13,7 @@ class TrashCleaningService: BaseCleaningService, CleaningService, @unchecked Sen
 
         let expandedPath = fileHelper.expandPath(trashPath)
         if fileHelper.fileExists(atPath: expandedPath) {
-            totalSize = fileHelper.sizeOfDirectory(atPath: expandedPath)
+            totalSize = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
             itemCount = fileHelper.contentsOfDirectory(atPath: expandedPath).count
         }
 
@@ -46,7 +46,7 @@ class TrashCleaningService: BaseCleaningService, CleaningService, @unchecked Sen
         }
         for item in contents {
             let itemPath = (expandedPath as NSString).appendingPathComponent(item)
-            let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
             do {
                 try fileHelper.removeItem(atPath: itemPath)
                 bytesRemoved += size

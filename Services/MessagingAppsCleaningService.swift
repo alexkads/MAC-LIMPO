@@ -78,7 +78,7 @@ class MessagingAppsCleaningService: BaseCleaningService, CleaningService, @unche
             for path in paths {
                 let expandedPath = fileHelper.expandPath(path)
                 if fileHelper.fileExists(atPath: expandedPath) {
-                    let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                     appSize += size
                     pathSizes[expandedPath] = size
                 }
@@ -128,7 +128,7 @@ class MessagingAppsCleaningService: BaseCleaningService, CleaningService, @unche
 
                     for item in contents {
                         let itemPath = (expandedPath as NSString).appendingPathComponent(item)
-                        let itemSize = fileHelper.sizeOfDirectory(atPath: itemPath)
+                        let itemSize = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
                         do {
                             try fileHelper.removeItem(atPath: itemPath)
                             pathFreed += itemSize

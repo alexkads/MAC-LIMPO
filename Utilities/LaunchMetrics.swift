@@ -100,6 +100,19 @@ final class LaunchMetrics: @unchecked Sendable {
         report["mainThreadMaxStallMs"] = ((sorted.last ?? 0) * 1000).rounded()
         report["mainThreadStallsOver50ms"] = sorted.filter { $0 > 0.05 }.count
         report["mainThreadStallsOver250ms"] = sorted.filter { $0 > 0.25 }.count
+        // CPU do processo (todas as threads) e de processos filhos já
+        // encerrados (`du`, `cargo`…): dividido pelo tempo até o fim da primeira
+        // verificação dá quantos núcleos foram usados em média.
+        var own = rusage(), children = rusage()
+        getrusage(RUSAGE_SELF, &own)
+        getrusage(RUSAGE_CHILDREN, &children)
+        func seconds(_ time: timeval) -> Double { Double(time.tv_sec) + Double(time.tv_usec) / 1_000_000 }
+        let cpu = seconds(own.ru_utime) + seconds(own.ru_stime)
+        let childCPU = seconds(children.ru_utime) + seconds(children.ru_stime)
+        let wall = marks["firstScanDone"] ?? 1
+        report["cpuSecondsApp"] = (cpu * 10).rounded() / 10
+        report["cpuSecondsChildProcesses"] = (childCPU * 10).rounded() / 10
+        report["averageCoresBusy"] = ((cpu + childCPU) / max(wall, 0.001) * 100).rounded() / 100
         report["slowestScans"] = durations.sorted { $0.value > $1.value }.prefix(12)
             .map { "\($0.key): \(String(format: "%.1f", $0.value))s" }
         report["mainThreadBlockedSeconds"] = (sorted.filter { $0 > 0.05 }.reduce(0, +) * 1000).rounded() / 1000

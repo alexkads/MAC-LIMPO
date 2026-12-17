@@ -1029,7 +1029,7 @@ final class DiskXRayViewModel: ObservableObject {
         guard item >= 0 else { return }
         let target = path(item)
         Task.detached {
-            _ = ShellExecutor.shared.run("/usr/bin/qlmanage", ["-p", target], timeout: 600)
+            _ = await ShellExecutor.shared.runAsync("/usr/bin/qlmanage", ["-p", target], timeout: 600)
         }
     }
 

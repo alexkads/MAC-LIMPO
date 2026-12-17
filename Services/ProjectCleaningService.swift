@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Service to clean development project artifacts.
 ///
@@ -30,63 +31,51 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
     /// Pastas ocultas só entram quando reconhecidas explicitamente. Links nunca
     /// são seguidos, e saídas encontradas não são percorridas novamente.
     static func artifactFolders(under root: String, activeProjectPaths: Set<String> = []) -> [String] {
-        let fm = FileManager.default
-        let enumerator = fm.enumerator(
-            at: URL(fileURLWithPath: root),
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsPackageDescendants]
-        )
-        var folders: [String] = []
-        while let url = enumerator?.nextObject() as? URL {
-            if Task.isCancelled { break }
-            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard values?.isSymbolicLink != true else {
-                enumerator?.skipDescendants()
-                continue
+        // Leitura paralela da árvore (`ParallelTreeWalker`, `getattrlistbulk`):
+        // cada pasta chega com a lista das entradas, então os marcadores do
+        // projeto (package.json, *.csproj…) vêm de graça, sem reler a pasta.
+        let found = Mutex<[String]>([])
+        ParallelTreeWalker.walk(root) { directory, entries in
+            let project = URL(fileURLWithPath: directory)
+            let siblings = Set(entries.lazy.filter { $0.kind == .file }.map(\.name))
+            var descend: [String] = []
+            for entry in entries where entry.kind == .directory {
+                let name = entry.name
+                let url = project.appendingPathComponent(name)
+                guard artifactMarkers[name] != nil || ["bin", "obj"].contains(name) else {
+                    if !name.hasPrefix(".") { descend.append(url.path) }
+                    continue
+                }
+                let isDotnet = ["bin", "obj"].contains(name) && siblings.contains {
+                    ["csproj", "fsproj", "vbproj"].contains(($0 as NSString).pathExtension.lowercased())
+                }
+                let recognized = isDotnet || artifactMarkers[name].map { !$0.isDisjoint(with: siblings) } == true
+                guard recognized else {
+                    if !name.hasPrefix(".") { descend.append(url.path) }
+                    continue
+                }
+                let newArtifact = isDotnet || name == ".next" || name == ".build"
+                if newArtifact {
+                    let projectPath = project.resolvingSymlinksInPath().path
+                    guard !activeProjectPaths.contains(where: {
+                        ScanResult.containsPath($0, in: projectPath) || ScanResult.containsPath(projectPath, in: $0)
+                    }) else { continue }
+                }
+                if name == ".next" {
+                    let fm = FileManager.default
+                    guard isNextProject(at: project),
+                          !fm.fileExists(atPath: url.appendingPathComponent("dev/lock").path),
+                          !fm.fileExists(atPath: url.appendingPathComponent("lock").path)
+                    else { continue }
+                }
+                // Não leva checkouts, editables, repositories ou workspace-state
+                // do `.build`: dependências locais podem ter alterações não publicadas.
+                let artifacts = name == ".build" ? swiftBuildProducts(in: url) : [url.path]
+                found.withLock { $0.append(contentsOf: artifacts) }
             }
-            guard values?.isDirectory == true else { continue }
-            let name = url.lastPathComponent
-            guard artifactMarkers[name] != nil || ["bin", "obj"].contains(name) else {
-                if name.hasPrefix(".") { enumerator?.skipDescendants() }
-                continue
-            }
-            let project = url.deletingLastPathComponent()
-            let siblings = Set(FileSystemHelper.shared.contentsOfDirectory(atPath: project.path).filter {
-                let marker = project.appendingPathComponent($0)
-                let attrs = try? marker.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                return attrs?.isRegularFile == true && attrs?.isSymbolicLink != true
-            })
-            let isDotnet = ["bin", "obj"].contains(name) && siblings.contains {
-                ["csproj", "fsproj", "vbproj"].contains(($0 as NSString).pathExtension.lowercased())
-            }
-            let recognized = isDotnet || artifactMarkers[name].map { !$0.isDisjoint(with: siblings) } == true
-            guard recognized else {
-                if name.hasPrefix(".") { enumerator?.skipDescendants() }
-                continue
-            }
-            enumerator?.skipDescendants()
-            let newArtifact = isDotnet || name == ".next" || name == ".build"
-            if newArtifact {
-                let projectPath = project.resolvingSymlinksInPath().path
-                guard !activeProjectPaths.contains(where: {
-                    ScanResult.containsPath($0, in: projectPath) || ScanResult.containsPath(projectPath, in: $0)
-                }) else { continue }
-            }
-            if name == ".next" {
-                guard isNextProject(at: project),
-                      !fm.fileExists(atPath: url.appendingPathComponent("dev/lock").path),
-                      !fm.fileExists(atPath: url.appendingPathComponent("lock").path)
-                else { continue }
-            }
-            if name == ".build" {
-                // Não leva checkouts, editables, repositories ou workspace-state:
-                // dependências locais podem conter alterações não publicadas.
-                folders.append(contentsOf: swiftBuildProducts(in: url))
-            } else {
-                folders.append(url.path)
-            }
+            return descend
         }
-        return folders.sorted()
+        return found.withLock { $0 }.sorted()
     }
 
     private static func isNextProject(at project: URL) -> Bool {

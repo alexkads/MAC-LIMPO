@@ -35,7 +35,7 @@ class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked
             Logger.shared.debug("Scanning path: \(expandedPath)")
 
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 if size > 0 {
                     totalSize += size
                     pathSizes[expandedPath] = size
@@ -216,7 +216,7 @@ class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked
     private func cleanTmpDirectory(bytesRemoved: inout Int64, filesRemoved: inout Int, errors: inout [String]) async {
         let stale = Self.staleTemporaryItems()
         for itemPath in stale {
-            let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
             if fileHelper.trashItem(atPath: itemPath) {
                 bytesRemoved += size
                 filesRemoved += 1
@@ -269,7 +269,7 @@ class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked
 
             do {
                 // Calcula tamanho ANTES de remover
-                let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
 
                 // Remove o item
                 try fileHelper.removeItem(atPath: itemPath)

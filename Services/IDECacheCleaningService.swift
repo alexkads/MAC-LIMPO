@@ -221,19 +221,19 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
     }
 
     /// Mede extensões obsoletas e histórico local antigo para o relatório.
-    private func scanObsoleteExtensionsAndHistory() -> (size: Int64, items: [String]) {
+    private func scanObsoleteExtensionsAndHistory() async -> (size: Int64, items: [String]) {
         var size: Int64 = 0
         var items: [String] = []
 
         let obsoleteExtensions = obsoleteExtensionPaths()
         if !obsoleteExtensions.isEmpty {
-            let extensionsSize = obsoleteExtensions.reduce(Int64(0)) { $0 + fileHelper.sizeOfDirectory(atPath: $1) }
+            let extensionsSize = await fileHelper.totalSizeOfDirectoriesAsync(atPaths: obsoleteExtensions)
             size += extensionsSize
             items.append("Obsolete extensions: \(obsoleteExtensions.count) (\(fileHelper.formatBytes(extensionsSize)))")
         }
 
         let staleHistory = staleLocalHistoryPaths()
-        let historySize = staleHistory.reduce(Int64(0)) { $0 + fileHelper.sizeOfDirectory(atPath: $1) }
+        let historySize = await fileHelper.totalSizeOfDirectoriesAsync(atPaths: staleHistory)
         if historySize > 0 {
             size += historySize
             items.append(
@@ -245,9 +245,9 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
 
     private func cleanObsoleteExtensionsAndHistory(
         bytesRemoved: inout Int64, filesRemoved: inout Int, errors: inout [String]
-    ) {
+    ) async {
         for path in obsoleteExtensionPaths() + staleLocalHistoryPaths() {
-            let size = fileHelper.sizeOfDirectory(atPath: path)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: path)
             if trashOrRemove(path) {
                 bytesRemoved += size
                 filesRemoved += 1
@@ -258,9 +258,9 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
     }
 
     /// Mede o workspaceStorage órfão para o relatório.
-    private func scanOrphanedWorkspaceStorage() -> (size: Int64, items: [String]) {
+    private func scanOrphanedWorkspaceStorage() async -> (size: Int64, items: [String]) {
         let orphans = orphanedWorkspaceStorage()
-        let size = orphans.reduce(Int64(0)) { $0 + fileHelper.sizeOfDirectory(atPath: $1) }
+        let size = await fileHelper.totalSizeOfDirectoriesAsync(atPaths: orphans)
         guard size > 0 else { return (0, []) }
         return (size, ["Orphaned workspace storage: \(orphans.count) (\(fileHelper.formatBytes(size)))"])
     }
@@ -268,9 +268,9 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
     /// Só Lixeira, nunca de vez: o workspaceStorage guarda histórico de chat.
     private func cleanOrphanedWorkspaceStorage(
         bytesRemoved: inout Int64, filesRemoved: inout Int, errors: inout [String]
-    ) {
+    ) async {
         for path in orphanedWorkspaceStorage() {
-            let size = fileHelper.sizeOfDirectory(atPath: path)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: path)
             if fileHelper.trashItem(atPath: path) {
                 bytesRemoved += size
                 filesRemoved += 1
@@ -300,12 +300,12 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         logger.log("Iniciando escaneamento de caches de IDEs", level: .info)
 
         // Extensões obsoletas (marcadas pelo próprio editor) e histórico local antigo
-        let extras = scanObsoleteExtensionsAndHistory()
+        let extras = await scanObsoleteExtensionsAndHistory()
         totalSize += extras.size
         items.append(contentsOf: extras.items)
 
         // workspaceStorage de projetos que não existem mais
-        let orphans = scanOrphanedWorkspaceStorage()
+        let orphans = await scanOrphanedWorkspaceStorage()
         totalSize += orphans.size
         items.append(contentsOf: orphans.items)
 
@@ -317,7 +317,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in jetBrainsPaths {
             let expandedPath = path.hasPrefix("~") ? fileHelper.expandPath(path) : path
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 if size > 0 {
                     jetBrainsSize += size
                     pathSizes[expandedPath] = size
@@ -347,7 +347,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in vscodePaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 vscodeSize += size
                 pathSizes[expandedPath] = size
             }
@@ -363,7 +363,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in cursorPaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 cursorSize += size
                 pathSizes[expandedPath] = size
             }
@@ -379,7 +379,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in otherIDEPaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 otherSize += size
                 pathSizes[expandedPath] = size
             }
@@ -410,17 +410,17 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         let startTime = Date()
 
         // Extensões obsoletas e histórico local antigo (Lixeira)
-        cleanObsoleteExtensionsAndHistory(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
+        await cleanObsoleteExtensionsAndHistory(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
 
         // workspaceStorage de projetos que não existem mais (Lixeira)
-        cleanOrphanedWorkspaceStorage(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
+        await cleanOrphanedWorkspaceStorage(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
 
         // Limpar JetBrains (versões antigas e caches)
         let jetBrainsPaths = getJetBrainsPaths()
         for path in jetBrainsPaths {
             let expandedPath = path.hasPrefix("~") ? fileHelper.expandPath(path) : path
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 let name = (expandedPath as NSString).lastPathComponent
 
                 do {
@@ -439,7 +439,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in vscodePaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 do {
                     try fileHelper.removeItem(atPath: expandedPath)
                     bytesRemoved += size
@@ -455,7 +455,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in cursorPaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 do {
                     try fileHelper.removeItem(atPath: expandedPath)
                     bytesRemoved += size
@@ -471,7 +471,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         for path in otherIDEPaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 do {
                     try fileHelper.removeItem(atPath: expandedPath)
                     bytesRemoved += size

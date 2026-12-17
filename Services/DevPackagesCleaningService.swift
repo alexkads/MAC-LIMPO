@@ -67,7 +67,7 @@ class DevPackagesCleaningService: BaseCleaningService, CleaningService, @uncheck
         for (name, path) in cachePaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let sizeBeforeRemoval = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let sizeBeforeRemoval = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 let fileCount = fileHelper.countFiles(inDirectory: expandedPath)
 
                 do {
@@ -82,7 +82,7 @@ class DevPackagesCleaningService: BaseCleaningService, CleaningService, @uncheck
 
         // Limpa npm cache via comando
         if shell.checkCommandExists("npm") {
-            let npmResult = shell.execute("npm cache clean --force")
+            let npmResult = await shell.executeAsync("npm cache clean --force")
             if npmResult.exitCode != 0 {
                 errors.append(String(localized: "npm cache clean failed: \(npmResult.error)"))
             }
@@ -90,7 +90,7 @@ class DevPackagesCleaningService: BaseCleaningService, CleaningService, @uncheck
 
         // Limpa Yarn cache via comando
         if shell.checkCommandExists("yarn") {
-            let yarnResult = shell.execute("yarn cache clean")
+            let yarnResult = await shell.executeAsync("yarn cache clean")
             if yarnResult.exitCode != 0 {
                 errors.append(String(localized: "yarn cache clean failed: \(yarnResult.error)"))
             }
@@ -98,7 +98,7 @@ class DevPackagesCleaningService: BaseCleaningService, CleaningService, @uncheck
 
         // Limpa Go cache via comando
         if shell.checkCommandExists("go") {
-            let goResult = shell.execute("go clean -cache -modcache")
+            let goResult = await shell.executeAsync("go clean -cache -modcache")
             if goResult.exitCode != 0 {
                 errors.append(String(localized: "go clean failed: \(goResult.error)"))
             }
@@ -106,7 +106,7 @@ class DevPackagesCleaningService: BaseCleaningService, CleaningService, @uncheck
 
         // Limpa Homebrew
         if shell.checkCommandExists("brew") {
-            let brewResult = shell.execute("brew cleanup -s")
+            let brewResult = await shell.executeAsync("brew cleanup -s")
             if brewResult.exitCode == 0 {
                 // Tenta extrair bytes removidos do output
                 let lines = brewResult.output.components(separatedBy: "\n")

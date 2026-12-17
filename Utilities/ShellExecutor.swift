@@ -19,6 +19,7 @@ class ShellExecutor: @unchecked Sendable {
 
     /// Executa um comando via `zsh -c`. Conveniente para pipelines, mas NÃO
     /// interpole paths do usuário aqui (aspas/espaços quebram); use `run(_:_:)`.
+    @available(*, noasync, message: "Bloqueia a thread; use await executeAsync(_:timeout:)")
     @discardableResult
     func execute(
         _ command: String,
@@ -30,6 +31,7 @@ class ShellExecutor: @unchecked Sendable {
 
     /// Executa um binário diretamente com argumentos, sem passar por um shell.
     /// Seguro para paths arbitrários (não há interpolação/escaping a acertar).
+    @available(*, noasync, message: "Bloqueia a thread; use await runAsync(_:_:...)")
     @discardableResult
     func run(
         _ launchPath: String,
@@ -127,6 +129,29 @@ class ShellExecutor: @unchecked Sendable {
         let output = String(data: outputData.value, encoding: .utf8) ?? ""
         let error = String(data: errorData.value, encoding: .utf8) ?? ""
         return (output, error, task.terminationStatus)
+    }
+
+    /// `run` sem prender uma thread do pool cooperativo: o processo é esperado
+    /// numa thread do GCD (o `run` bloqueia até ele sair) e a tarefa fica
+    /// suspensa. Cancelar a `Task` encerra o processo.
+    func runAsync(
+        _ launchPath: String,
+        _ arguments: [String],
+        timeout: TimeInterval = 60,
+        workingDirectory: URL? = nil,
+        environment: [String: String] = [:],
+        qos: DispatchQoS.QoSClass = .userInitiated
+    ) async -> (output: String, error: String, exitCode: Int32) {
+        await runBlockingCancellable(qos: qos) { flag in
+            self.run(launchPath, arguments, timeout: timeout, cancellation: flag,
+                     workingDirectory: workingDirectory, environment: environment)
+        }
+    }
+
+    /// `execute` (via `zsh -c`) sem prender uma thread do pool cooperativo.
+    @discardableResult
+    func executeAsync(_ command: String, timeout: TimeInterval = 60) async -> (output: String, error: String, exitCode: Int32) {
+        await runAsync("/bin/zsh", ["-c", command], timeout: timeout)
     }
 
     func checkCommandExists(_ command: String) -> Bool {

@@ -61,7 +61,7 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
                 let readablePath = getReadableName(for: path)
                 progress?(String(localized: "Scanning \(readablePath)…"))
 
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 if size > 0 {
                     totalSize += size
                     pathSizes[expandedPath] = size
@@ -148,7 +148,7 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
 
                     // Considerar simuladores não usados há mais de 90 dias como "antigos"
                     if daysSinceModified > 90 {
-                        let size = fileHelper.sizeOfDirectory(atPath: devicePath)
+                        let size = await fileHelper.sizeOfDirectoryAsync(atPath: devicePath)
                         oldSimsSize += size
                         pathSizes[devicePath] = size
                         oldSimsCount += 1
@@ -180,7 +180,7 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
         for path in Self.xcodePaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 let readableName = getReadableName(for: path)
 
                 logger.log("Limpando \(readableName)...", level: .info)
@@ -260,7 +260,7 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
 
                     // Remover simuladores não usados há mais de 90 dias
                     if daysSinceModified > 90 {
-                        let size = fileHelper.sizeOfDirectory(atPath: devicePath)
+                        let size = await fileHelper.sizeOfDirectoryAsync(atPath: devicePath)
                         do {
                             try fileHelper.removeItem(atPath: devicePath)
                             bytesRemoved += size
@@ -304,12 +304,12 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
 
             // Usar find para localizar diretórios .build
             let findCommand = "find '\(searchPath)' -type d -name '.build' -maxdepth 5 2>/dev/null"
-            let result = ShellExecutor.shared.execute(findCommand)
+            let result = await ShellExecutor.shared.executeAsync(findCommand)
             if !result.output.isEmpty {
                 let buildDirs = result.output.components(separatedBy: "\n").filter { !$0.isEmpty }
 
                 for buildDir in buildDirs {
-                    let size = fileHelper.sizeOfDirectory(atPath: buildDir)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: buildDir)
                     do {
                         try fileHelper.removeItem(atPath: buildDir)
                         bytesRemoved += size

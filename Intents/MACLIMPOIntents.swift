@@ -83,7 +83,7 @@ enum IntentSupport {
         let services = CleaningServiceRegistry.shared.services
         return await withTaskGroup(of: ScanResult.self, returning: [ScanResult].self) { group in
             for service in services.values {
-                group.addTask { await service.scan(progress: nil) }
+                group.addTask { await service.scanOffPool(progress: nil) }
             }
             var results: [ScanResult] = []
             for await result in group {
@@ -144,7 +144,7 @@ struct CategorySizeIntent: AppIntent {
         guard let kind = category.category, let service = CleaningServiceRegistry.shared.services[kind] else {
             throw IntentError.unknownCategory
         }
-        let result = await service.scan(progress: nil)
+        let result = await service.scanOffPool(progress: nil)
         let size = FileSystemHelper.shared.formatBytes(result.estimatedSize)
         let message = String(localized: "\(kind.displayName) can free \(size).")
         return .result(value: Int(result.estimatedSize), dialog: IntentDialog(stringLiteral: message))
@@ -205,13 +205,13 @@ struct CleanCategoryIntent: AppIntent {
         guard let kind = category.category, let service = CleaningServiceRegistry.shared.services[kind] else {
             throw IntentError.unknownCategory
         }
-        let estimate = await service.scan(progress: nil).estimatedSize
+        let estimate = await service.scanOffPool(progress: nil).estimatedSize
         let size = FileSystemHelper.shared.formatBytes(estimate)
         try await requestConfirmation(
             actionName: .continue,
             dialog: IntentDialog(stringLiteral: CleanCategoryIntent.confirmation(for: kind, size: size))
         )
-        let result = await service.clean()
+        let result = await service.cleanOffPool()
         await IntentSupport.announceCleaned([kind])
         let freed = FileSystemHelper.shared.formatBytes(result.bytesRemoved)
         let message = result.errors.isEmpty
@@ -252,7 +252,7 @@ struct CleanAllStorageIntent: AppIntent {
         let services = CleaningServiceRegistry.shared.services.filter { $0.key.includedInCleanAll }
         let results = await withTaskGroup(of: CleaningResult.self, returning: [CleaningResult].self) { group in
             for service in services.values {
-                group.addTask { await service.clean() }
+                group.addTask { await service.cleanOffPool() }
             }
 
             var results: [CleaningResult] = []

@@ -112,7 +112,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         // Limpar System Images (emuladores - podem ser baixados novamente)
         let systemImagesPath = fileHelper.expandPath("~/Library/Android/sdk/system-images")
         if fileHelper.fileExists(atPath: systemImagesPath) {
-            let size = fileHelper.sizeOfDirectory(atPath: systemImagesPath)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: systemImagesPath)
             do {
                 try fileHelper.removeItem(atPath: systemImagesPath)
                 bytesRemoved += size
@@ -127,7 +127,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         // Limpar AVDs (emuladores criados)
         let avdPath = fileHelper.expandPath("~/.android/avd")
         if fileHelper.fileExists(atPath: avdPath) {
-            let size = fileHelper.sizeOfDirectory(atPath: avdPath)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: avdPath)
             do {
                 try fileHelper.removeItem(atPath: avdPath)
                 bytesRemoved += size
@@ -144,7 +144,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         for path in gradlePaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 do {
                     try fileHelper.removeItem(atPath: expandedPath)
                     bytesRemoved += size
@@ -161,7 +161,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         for path in androidCachePaths {
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
-                let size = fileHelper.sizeOfDirectory(atPath: expandedPath)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 do {
                     try fileHelper.removeItem(atPath: expandedPath)
                     bytesRemoved += size
@@ -177,7 +177,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         await cleanOldGradleDistributions(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
 
         // Limpar NDKs antigos (mantém a versão mais nova)
-        cleanOldNdks(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
+        await cleanOldNdks(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
 
         let executionTime = Date().timeIntervalSince(startTime)
         logger.log("Limpeza Android SDK concluída: \(fileHelper.formatBytes(bytesRemoved)) liberados", level: .info)
@@ -192,11 +192,11 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         )
     }
 
-    private func cleanOldNdks(bytesRemoved: inout Int64, filesRemoved: inout Int, errors: inout [String]) {
+    private func cleanOldNdks(bytesRemoved: inout Int64, filesRemoved: inout Int, errors: inout [String]) async {
         let ndkPath = fileHelper.expandPath("~/Library/Android/sdk/ndk")
         for version in Self.oldNdkVersions(atPath: ndkPath) {
             let versionPath = (ndkPath as NSString).appendingPathComponent(version)
-            let size = fileHelper.sizeOfDirectory(atPath: versionPath)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: versionPath)
             do {
                 try fileHelper.removeItem(atPath: versionPath)
                 bytesRemoved += size
@@ -267,7 +267,7 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         if sorted.count > 2 {
             for i in 2 ..< sorted.count {
                 let version = sorted[i]
-                let size = fileHelper.sizeOfDirectory(atPath: version.path)
+                let size = await fileHelper.sizeOfDirectoryAsync(atPath: version.path)
                 do {
                     try fileHelper.removeItem(atPath: version.path)
                     bytesRemoved += size

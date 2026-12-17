@@ -45,7 +45,7 @@ class DownloadsCleaningService: BaseCleaningService, CleaningService, @unchecked
         var errors: [String] = []
 
         for itemPath in Self.staleItems(in: fileHelper.expandPath(downloadsPath)) {
-            let size = fileHelper.sizeOfDirectory(atPath: itemPath)
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
             if fileHelper.trashItem(atPath: itemPath) {
                 bytesRemoved += size
                 filesRemoved += 1

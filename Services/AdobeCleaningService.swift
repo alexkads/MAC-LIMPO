@@ -54,7 +54,7 @@ class AdobeCleaningService: BaseCleaningService, CleaningService, @unchecked Sen
 
             for resolvedPath in resolvePaths(path) {
                 if fileHelper.fileExists(atPath: resolvedPath) {
-                    let size = fileHelper.sizeOfDirectory(atPath: resolvedPath)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: resolvedPath)
                     if size > 0 {
                         totalSize += size
                         pathSizes[resolvedPath] = size
@@ -93,7 +93,7 @@ class AdobeCleaningService: BaseCleaningService, CleaningService, @unchecked Sen
         for path in adobePaths {
             for resolvedPath in resolvePaths(path) {
                 if fileHelper.fileExists(atPath: resolvedPath) {
-                    let size = fileHelper.sizeOfDirectory(atPath: resolvedPath)
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: resolvedPath)
 
                     do {
                         var isDirectory: ObjCBool = false

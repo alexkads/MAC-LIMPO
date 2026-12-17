@@ -6,179 +6,34 @@ final class FileSystemHelper: @unchecked Sendable {
     static let shared = FileSystemHelper()
     private let fileManager = FileManager.default
 
-    /// Timeout do `du` ao medir tamanho. Precisa ser generoso: pastas grandes
-    /// (ex.: imagens do Docker, com dezenas de GB) demoram bem mais que poucos
-    /// segundos, e um timeout curto fazia o `du` ser morto e o tamanho virar 0
-    /// (subcontagem silenciosa do espaço recuperável).
-    static let sizeMeasurementTimeout: TimeInterval = 120
-
-    /// Calcula o tamanho de um diretório usando du (muito mais rápido)
+    /// Tamanho ocupado por uma pasta (ou arquivo), como o `du -sk`: medido no
+    /// processo pelo `DirectorySizer`, com todos os núcleos. Bloqueia quem
+    /// chama; de código `async` use `sizeOfDirectoryAsync`.
+    @available(*, noasync, message: "Bloqueia a thread; use await sizeOfDirectoryAsync(atPath:)")
     func sizeOfDirectory(atPath path: String, cancellation: CancellationFlag? = nil) -> Int64 {
-        guard fileManager.fileExists(atPath: path) else { return 0 }
-
-        // Usa `du` por performance. Passa o path como argumento (sem shell) para
-        // não quebrar em paths com aspas/espaços. parseDuKilobytes ignora a coluna
-        // do path na saída "1234\t/path".
-        let du = Self.duInvocation(["-sk", path])
-        let result = ShellExecutor.shared.run(
-            du.launchPath, du.arguments, timeout: Self.sizeMeasurementTimeout, cancellation: cancellation
-        )
-        if let bytes = Self.parseDuKilobytes(result.output) {
-            return bytes
-        }
-
-        // Cancelado: o scan foi abandonado, não há a quem entregar a medição.
-        if cancellation?.isCancelled == true { return 0 }
-
-        // Timeout do `du` NÃO cai no fallback: o enumerador é mais lento que o
-        // `du` e não tem teto, então repetia a varredura que já estourou 120s
-        // segurando um dos slots do `duGate`. Com 4 pastas assim o scan inteiro
-        // parava e o card ficava girando até reabrir o app.
-        if Self.isTimeout(result) {
-            Logger.shared.log("du excedeu \(Int(Self.sizeMeasurementTimeout))s: \(path)", level: .warning)
-            return 0
-        }
-
-        // Fallback para método lento se du falhar (com prazo).
-        return sizeOfDirectoryFallback(atPath: path)
+        DirectorySizer.shared.sizesBlocking(of: [path], cancellation: cancellation)[path] ?? 0
     }
 
-    /// Onde está o `taskpolicy` do sistema (nil se não existir).
-    private static let taskpolicyPath: String? = {
-        let path = "/usr/sbin/taskpolicy"
-        return FileManager.default.isExecutableFile(atPath: path) ? path : nil
-    }()
-
-    /// Monta a chamada do `du` com prioridade baixa de CPU e de disco.
-    ///
-    /// Medir milhares de `node_modules` lê os metadados de milhões de arquivos
-    /// pequenos; com prioridade normal isso disputava o SSD de igual para igual
-    /// com builds e com o resto do sistema. Com `taskpolicy -c utility -d utility`
-    /// o `du` cede o disco a quem tem prioridade maior e anda quando ele está
-    /// livre. Sem o `taskpolicy`, roda o `du` direto.
-    static func duInvocation(_ arguments: [String]) -> (launchPath: String, arguments: [String]) {
-        guard let taskpolicy = taskpolicyPath else { return ("/usr/bin/du", arguments) }
-        return (taskpolicy, ["-c", "utility", "-d", "utility", "/usr/bin/du"] + arguments)
+    /// Mede vários caminhos de uma vez (os que não existem ficam de fora).
+    /// Bloqueia quem chama; de código `async` use `sizesOfDirectoriesAsync`.
+    @available(*, noasync, message: "Bloqueia a thread; use await sizesOfDirectoriesAsync(atPaths:)")
+    func sizesOfDirectories(atPaths paths: [String], cancellation: CancellationFlag? = nil) -> [String: Int64] {
+        DirectorySizer.shared.sizesBlocking(of: paths, cancellation: cancellation)
     }
 
-    /// `ShellExecutor` sinaliza timeout com exitCode -1 e esta mensagem.
-    static func isTimeout(_ result: (output: String, error: String, exitCode: Int32)) -> Bool {
-        result.exitCode == -1 && result.error.contains("timed out")
-    }
-
-    /// Prazo do fallback lento — melhor subcontar que travar o scan.
-    static let fallbackMeasurementDeadline: TimeInterval = 30
-
-    /// Converte a saída de `du -sk` (KB) em bytes. Função pura (testável).
-    /// Aceita saída com espaços/quebras de linha; retorna nil se não for numérica.
-    static func parseDuKilobytes(_ output: String) -> Int64? {
-        let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
-        // `du -sk 'path' | cut -f1` pode vir com espaços residuais; pega o primeiro token.
-        let firstToken = trimmed.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).first
-            .map(String.init) ?? trimmed
-        guard let kb = Int64(firstToken) else { return nil }
-        return kb * 1024 // KB -> bytes
-    }
-
-    /// Mede vários diretórios numa única invocação de `du -sk`.
-    ///
-    /// `du` aceita N paths e imprime uma linha "KB\tpath" por argumento. Medir um
-    /// path por processo era o gargalo real do scan: os globs de container
-    /// (`~/Library/Containers/*/…`) chegam a ~800 paths cada, o que virava
-    /// ~1700 processos `du` numa categoria só — minutos de espera com o card
-    /// preso no spinner. Em lotes de `batchSize` isso cai para dezenas.
-    ///
-    /// Paths ilegíveis não aparecem na saída (o `du` reclama em stderr); eles
-    /// simplesmente ficam de fora do dicionário retornado.
-    func sizesOfDirectories(
-        atPaths paths: [String],
-        batchSize: Int = 48,
-        cancellation: CancellationFlag? = nil
-    ) -> [String: Int64] {
-        guard !paths.isEmpty else { return [:] }
-        var sizes: [String: Int64] = [:]
-
-        for batch in stride(from: 0, to: paths.count, by: batchSize).map({
-            Array(paths[$0 ..< min($0 + batchSize, paths.count)])
-        }) {
-            // Scan abandonado: para entre lotes em vez de medir o resto.
-            if cancellation?.isCancelled == true { break }
-            // Orçamento proporcional ao lote: um `du` por path tinha 120s cada,
-            // então um lote de 48 não pode herdar o mesmo teto de um path só.
-            let timeout = min(Self.batchMeasurementCeiling, 30 + Double(batch.count) * 4)
-            let du = Self.duInvocation(["-sk"] + batch)
-            let result = ShellExecutor.shared.run(
-                du.launchPath,
-                du.arguments,
-                timeout: timeout,
-                cancellation: cancellation
-            )
-            if Self.isTimeout(result) {
-                // O lote inteiro se perde (saída parcial é descartada no timeout).
-                Logger.shared.log("du em lote excedeu \(Int(timeout))s (\(batch.count) paths)", level: .warning)
-            }
-            for (path, bytes) in Self.parseDuBatch(result.output) {
-                sizes[path, default: 0] += bytes
-            }
-        }
-
-        return sizes
-    }
-
-    /// Teto de tempo para um lote inteiro do `du`.
-    static let batchMeasurementCeiling: TimeInterval = 240
-
-    /// Converte a saída multi-linha de `du -sk p1 p2 …` em `path -> bytes`.
-    /// Função pura (testável). Linhas sem tab ou com KB não numérico são ignoradas.
-    static func parseDuBatch(_ output: String) -> [(path: String, bytes: Int64)] {
-        var parsed: [(String, Int64)] = []
-        for line in output.split(separator: "\n") {
-            // "1234\t/algum/path" — o path pode conter espaços, então quebramos
-            // só no primeiro tab em vez de tokenizar por whitespace.
-            guard let tab = line.firstIndex(of: "\t") else { continue }
-            guard let kb = Int64(line[line.startIndex ..< tab].trimmingCharacters(in: .whitespaces)) else { continue }
-            let path = String(line[line.index(after: tab)...])
-            guard !path.isEmpty else { continue }
-            parsed.append((path, kb * 1024))
-        }
-        return parsed
-    }
-
-    /// Teto de `du` simultâneos. Medir tamanho é limitado por I/O num único
-    /// disco: acima de um punhado em paralelo o disco satura e nada acelera. Sem
-    /// esse teto o problema é pior que lentidão — cada `du` fica bloqueado numa
-    /// thread do pool global, o GCD responde criando *mais* threads, e o
-    /// fan-out aninhado do scan (várias categorias × dezenas de paths cada)
-    /// chegava a 64 `du` de uma vez, travando a varredura inteira.
-    private static let duGate = AsyncSemaphore(value: 4)
-
-    /// Versão assíncrona de `sizeOfDirectory`. Roda o `du` (bloqueante) no pool
-    /// concorrente do GCD, mas passa por `duGate` primeiro, de modo que no
-    /// máximo `duGate` medições rodam ao mesmo tempo por todo o app — não importa
-    /// quantas tarefas de scan chamem isto em paralelo.
-    ///
-    /// Cancelar a `Task` encerra o `du` em andamento (ver `CancellationFlag`).
+    /// Tamanho de uma pasta sem prender a thread de quem chama. Cancelar a
+    /// `Task` abandona a leitura.
     func sizeOfDirectoryAsync(atPath path: String) async -> Int64 {
-        await Self.duGate.acquire()
-        defer { Self.duGate.release() }
-        // Cancelada enquanto esperava a vez: não começa a medir.
-        if Task.isCancelled { return 0 }
-        return await runBlockingCancellable { flag in
-            self.sizeOfDirectory(atPath: path, cancellation: flag)
-        }
+        await DirectorySizer.shared.sizes(of: [path])[path] ?? 0
     }
 
-    /// Versão assíncrona de `sizesOfDirectories`, fora do pool cooperativo e
-    /// atrás do mesmo `duGate` — um lote ocupa um único slot, não um por path.
+    /// Vários caminhos de uma vez, sem prender thread: todos entram na mesma
+    /// fila do `DirectorySizer`, e as pastas grandes se espalham pelos núcleos.
     ///
     /// Com `reuseUnchanged`, pastas cuja data de modificação não mudou desde a
-    /// última medição (e medidas há menos de `sizeCacheLifetime`) não passam
-    /// pelo `du` de novo — ver `DirectorySizeCache`.
-    func sizesOfDirectoriesAsync(
-        atPaths paths: [String],
-        batchSize: Int = 48,
-        reuseUnchanged: Bool = false
-    ) async -> [String: Int64] {
+    /// última medição (e medidas há menos de `sizeCacheLifetime`) não são lidas
+    /// de novo — ver `DirectorySizeCache`.
+    func sizesOfDirectoriesAsync(atPaths paths: [String], reuseUnchanged: Bool = false) async -> [String: Int64] {
         guard !paths.isEmpty else { return [:] }
 
         var sizes: [String: Int64] = [:]
@@ -198,14 +53,8 @@ final class FileSystemHelper: @unchecked Sendable {
             guard !toMeasure.isEmpty else { return sizes }
         }
 
-        await Self.duGate.acquire()
-        defer { Self.duGate.release() }
         if Task.isCancelled { return sizes }
-        let pending = toMeasure
-        let measured = await runBlockingCancellable { flag in
-            self.sizesOfDirectories(atPaths: pending, batchSize: batchSize, cancellation: flag)
-        }
-        for (path, size) in measured {
+        for (path, size) in await DirectorySizer.shared.sizes(of: toMeasure) {
             sizes[path] = size
             if let stamp = stamps[path] {
                 Self.sizeCache.store(size, for: path, modifiedAt: stamp)
@@ -223,37 +72,10 @@ final class FileSystemHelper: @unchecked Sendable {
         return values?.contentModificationDate
     }
 
-    /// Soma dos tamanhos de `paths` medidos em lote. Conveniência para os
-    /// services que só querem o total de um alvo com muitos paths concretos.
+    /// Soma dos tamanhos de `paths`. Conveniência para os services que só
+    /// querem o total de um alvo com muitos paths concretos.
     func totalSizeOfDirectoriesAsync(atPaths paths: [String]) async -> Int64 {
         await sizesOfDirectoriesAsync(atPaths: paths).values.reduce(0, +)
-    }
-
-    // Fallback: Calcula o tamanho recursivamente (lento)
-    private func sizeOfDirectoryFallback(atPath path: String) -> Int64 {
-        var totalSize: Int64 = 0
-        let deadline = Date().addingTimeInterval(Self.fallbackMeasurementDeadline)
-
-        if let enumerator = fileManager.enumerator(atPath: path) {
-            while let file = enumerator.nextObject() as? String {
-                if Date() > deadline {
-                    Logger.shared.log("Fallback de tamanho excedeu o prazo: \(path)", level: .warning)
-                    break
-                }
-                let filePath = (path as NSString).appendingPathComponent(file)
-
-                do {
-                    let attributes = try fileManager.attributesOfItem(atPath: filePath)
-                    if let fileSize = attributes[.size] as? Int64 {
-                        totalSize += fileSize
-                    }
-                } catch {
-                    continue
-                }
-            }
-        }
-
-        return totalSize
     }
 
     /// Remove diretório ou arquivo com fallback para rm -rf
