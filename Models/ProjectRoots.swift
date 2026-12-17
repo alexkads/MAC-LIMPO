@@ -152,11 +152,19 @@ struct ProjectRoots {
     // MARK: - Descoberta
 
     /// Projetos que outros apps abriram e ainda existem.
+    /// Pastas de configuração da home (`~/.config/nvim`, `~/.claude/…`) abertas
+    /// num editor ficam de fora: não são projetos, só poluiriam a lista.
     func discovered() -> [Root] {
-        Self.xcodeWorkspaces(home: home).map { Root(path: $0, source: .xcode) }
+        let found = Self.xcodeWorkspaces(home: home).map { Root(path: $0, source: .xcode) }
             + Self.vscodeFolders(home: home).map { Root(path: $0, source: .vscode) }
             + Self.jetbrainsProjects(home: home).map { Root(path: $0, source: .jetbrains) }
             + Self.gitSafeDirectories(home: home).map { Root(path: $0, source: .git) }
+        let home = Self.canonical(home)
+        return found.filter { root in
+            let path = Self.canonical(root.path)
+            guard ScanResult.containsPath(path, in: home), path != home else { return true }
+            return !path.dropFirst(home.count + 1).hasPrefix(".")
+        }
     }
 
     /// Projetos do Xcode: o `info.plist` de cada pasta do DerivedData guarda o

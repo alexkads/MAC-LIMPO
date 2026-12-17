@@ -171,6 +171,16 @@ final class ProjectRootsTests: XCTestCase {
         XCTAssertEqual(roots.roots(), [ProjectRoots.Root(path: path("Developer"), source: .common)])
     }
 
+    /// Pasta de configuração da home aberta num editor não vira pasta de projeto.
+    func testHiddenHomeFoldersOpenedInEditorsAreSkipped() throws {
+        try folder(".config/nvim")
+        try write("Library/Application Support/Code/User/workspaceStorage/1/workspace.json",
+                  #"{"folder":"\#(URL(fileURLWithPath: path(".config/nvim")).absoluteString)"}"#)
+        XCTAssertEqual(roots.paths(), [])
+        XCTAssertNil(roots.add(path(".config/nvim")), "acrescentar à mão continua valendo")
+        XCTAssertEqual(roots.paths(), [path(".config/nvim")])
+    }
+
     /// Tirar uma pasta comum também tira os projetos descobertos dentro dela.
     func testRemovingAFolderAlsoHidesWhatWasDiscoveredInside() throws {
         try folder("Developer/web")
