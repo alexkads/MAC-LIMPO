@@ -50,6 +50,15 @@ It runs alongside the menu-bar app and exits when the client closes.
 | `project_artifacts` | Build output inside one project folder: `node_modules`, `.next`, `.turbo`, `.angular`, `bin/obj`, `.build`, `build`, `.gradle`, `.kotlin`, `.dart_tool`, `dist` | No |
 | `clean_project` | Moves those artifacts to the Trash | Yes — to the Trash |
 | `clean` | Cleans the categories it names | Yes |
+| `jobs_list` / `templates_list` | Your cleanup jobs and the ready-made ones | No |
+| `job_preview` | What a job (or a draft) would remove now, and what stays and why | No |
+| `job_propose` | Proposes a job — it waits for your approval in the menu | No |
+| `job_run` | Runs a job — asks you in the menu unless you allowed agents for it | Yes |
+| `job_history` | A job's recent runs, or the answer to a pending `job_run` | No |
+
+## Jobs
+
+Cleanups specific to your Mac are **jobs** ([Cleaning › Jobs](cleaning.md#jobs)). An agent can describe one — "Playwright traces under `~/Developer/*/test-results`, only next to `playwright.config.ts`" — try it with `job_preview` and propose it with `job_propose`. Nothing runs and no job exists until you approve the proposal in the menu, where its reason is shown as the agent's words and anything deleted for good or run as a command stands out. `job_run` then asks you in the menu (and by notification) and waits for your answer, unless you ticked **Agents can run without asking** for that job. An agent can never give itself that permission. Names of the old categories (`TikTok LIVE Studio`, `Azure Tools`, `AI Agents & Test Runs`) still work in `scan` and `clean`.
 
 ## Safety
 
