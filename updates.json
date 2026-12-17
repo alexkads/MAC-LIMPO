@@ -1,28 +1,26 @@
 {
-  "version": "1.3.39",
+  "version": "1.3.40",
   "date": "2026-12-17",
   "important": false,
-  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.39",
+  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.40",
   "notes": {
     "en": {
-      "title": "MAC-LIMPO talks to Claude and other AI agents, and works on any developer's Mac",
+      "title": "Faster first scan on every core, Metal bars and real Shortcuts",
       "changes": [
-        "MCP server for Claude Desktop, Claude Code, Cursor, VS Code and Windsurf — connect each one in Settings › AI agents; Claude warns you when the disk gets critical.",
-        "Project folders are discovered (Developer, GitHub, IDE recents…) instead of only ~/Projects, and can be edited in Settings.",
-        "Node Versions covers nvm, fnm, volta, asdf, mise and n; new Kotlin Native and Dart Analysis categories.",
-        "Custom cleaning jobs in the menu, with a gallery of ready-made ones; System Data no longer deletes node_modules."
+        "The first scan starts when the app opens and is much faster: folder sizes are read in-app on several threads instead of one du per folder.",
+        "Disk and progress bars drawn on the GPU with Metal, without freezing the interface.",
+        "Shortcuts, Spotlight and Siri actions now show up in the system, with a notification when a cleanup finishes."
       ],
-      "why": "Cleanups that only fit the author's Mac are gone or became optional jobs, so the app works for everyone."
+      "why": "The first scan kept the popover waiting and used only a few cores."
     },
     "pt-BR": {
-      "title": "MAC-LIMPO conversa com o Claude e outros agentes, e serve para o Mac de qualquer dev",
+      "title": "Primeira verificação mais rápida em todos os núcleos, barras em Metal e Atalhos de verdade",
       "changes": [
-        "Servidor MCP para Claude Desktop, Claude Code, Cursor, VS Code e Windsurf — conecte cada um em Ajustes › Agentes de IA; o Claude avisa quando o disco fica crítico.",
-        "As pastas de projeto são descobertas (Developer, GitHub, recentes dos IDEs…), não só ~/Projects, e dá para editar nos Ajustes.",
-        "Node Versions cobre nvm, fnm, volta, asdf, mise e n; categorias novas Kotlin Native e Dart Analysis.",
-        "Jobs de limpeza próprios no menu, com galeria de prontos; o System Data não apaga mais node_modules."
+        "A primeira verificação começa quando o app abre e ficou bem mais rápida: o tamanho das pastas é lido no próprio app, em várias threads, em vez de um du por pasta.",
+        "Barras do disco e do progresso desenhadas na GPU com Metal, sem travar a interface.",
+        "As ações de Atalhos, Spotlight e Siri passam a aparecer no sistema, e sai uma notificação quando a limpeza termina."
       ],
-      "why": "Limpezas que só serviam para o Mac do autor saíram ou viraram jobs opcionais, para o app servir a todos."
+      "why": "A primeira verificação deixava o popover esperando e usava poucos núcleos."
     }
   }
 }
