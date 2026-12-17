@@ -13,8 +13,13 @@ import Foundation
 final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
     let category: CleaningCategory = .rustTargets
 
-    /// Raiz varrida em busca de crates. Mesma convenção do `ProjectCleaningService`.
-    private let projectRoot: String
+    /// Raízes varridas em busca de crates: as mesmas do `ProjectCleaningService`.
+    private let fixedRoots: [String]?
+
+    private func resolvedRoots() -> [String] {
+        fixedRoots.map { $0.map { URL(fileURLWithPath: fileHelper.expandPath($0)).resolvingSymlinksInPath().path } }
+            ?? ProjectRoots.current()
+    }
     private let home: String
 
     /// Produção inclui todo cache não vazio; testes podem ajustar o limite.
@@ -38,12 +43,15 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// Variáveis extras para o Cargo (testes isolam o `CARGO_HOME`).
     private let cargoEnvironment: [String: String]
 
-    init(useTrash: Bool = true, projectRoot: String = "~/Projects", home: String = NSHomeDirectory(), minimumSize: Int64 = 0,
+    /// `projectRoot`/`projectRoots` fixam as pastas (testes); sem eles vale
+    /// `ProjectRoots.current()` a cada scan.
+    init(useTrash: Bool = true, projectRoot: String? = nil, projectRoots: [String]? = nil, home: String = NSHomeDirectory(),
+         minimumSize: Int64 = 0,
          agentTempRoot: String = "/private/tmp/claude-\(getuid())", agentIdleInterval: TimeInterval = 3600,
          cargoEnvironment: [String: String] = [:]) {
         self.cargoEnvironment = cargoEnvironment
         self.useTrash = useTrash
-        self.projectRoot = projectRoot
+        self.fixedRoots = projectRoots ?? projectRoot.map { [$0] }
         self.home = home
         self.minimumSize = minimumSize
         self.agentTempRoot = URL(fileURLWithPath: agentTempRoot).resolvingSymlinksInPath().path
@@ -128,7 +136,7 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
 
     // MARK: - Descoberta
 
-    /// Resolve as saídas dos manifestos sob projectRoot usando o Cargo.
+    /// Resolve as saídas dos manifestos sob as pastas de projeto usando o Cargo.
     /// Compartilhado por `scan` e `clean` para os dois nunca divergirem.
     ///
     /// A varredura de diretórios bloqueia, então roda fora do pool cooperativo; os
@@ -206,9 +214,15 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
     /// O que limpar e o que fica de fora, com o motivo.
     func discover(cancellation: CancellationFlag? = nil) -> Discovery {
         guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
-        let root = fileHelper.expandPath(projectRoot)
+        let roots = resolvedRoots()
         var found: [TargetPlan] = []
-        for manifest in Self.projectManifests(under: root, cancellation: cancellation) {
+        var seenManifests = Set<String>()
+        for root in roots {
+        // Com uma raiz só o nome fica relativo a ela; com várias, `~/…`.
+        let displayPath: (String) -> String = { path in
+            roots.count == 1 ? Self.displayPath(path, under: root) : (path as NSString).abbreviatingWithTildeInPath
+        }
+        for manifest in Self.projectManifests(under: root, cancellation: cancellation) where seenManifests.insert(manifest).inserted {
             if cancellation?.isCancelled == true { break }
             let directory = (manifest as NSString).deletingLastPathComponent
             let result = runCargo(["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path", manifest], at: directory, cancellation: cancellation)
@@ -229,8 +243,8 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                     let tagged = valid.allSatisfy { Self.hasCargoCacheTag($0) }
                     // Só o build-dir (`~/.cargo/build/<hash>`): o nome é o do workspace.
                     let name = ScanResult.containsPath(path, in: root) || !ScanResult.containsPath(workspace, in: root)
-                        ? Self.displayPath(path, under: root)
-                        : Self.displayPath(workspace, under: root) + " → " + (path as NSString).abbreviatingWithTildeInPath
+                        ? displayPath(path)
+                        : displayPath(workspace) + " → " + (path as NSString).abbreviatingWithTildeInPath
                     found.append(TargetPlan(path: path, buildPath: valid.dropFirst().first,
                                             displayName: name,
                                             manifestPath: manifest, workingDirectory: directory, usesCargoClean: tagged))
@@ -240,11 +254,12 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
                 // convencional por suas duas marcas, sem adivinhar configs TOML.
                 let path = (directory as NSString).appendingPathComponent("target")
                 if Self.isCargoTargetDirectory(path) {
-                    found.append(TargetPlan(path: path, displayName: Self.displayPath(path, under: root),
+                    found.append(TargetPlan(path: path, displayName: displayPath(path),
                                             manifestPath: nil, workingDirectory: nil))
                 }
                 logger.log("Não foi possível consultar Cargo metadata em \(directory): \(result.error)", level: .debug)
             }
+        }
         }
         guard cancellation?.isCancelled != true else { return Discovery(plans: [], kept: []) }
         var kept: [KeptPlan] = []
@@ -272,10 +287,10 @@ final class RustTargetsCleaningService: BaseCleaningService, CleaningService, @u
         // Worktrees e scratchpads de agentes costumam estar em uso por uma
         // sessão aberta: entre um build e outro o lock do cargo está livre,
         // então só entra o que ficou parado por `agentIdleInterval`.
-        let canonicalRoot = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
+        let canonicalRoots = roots.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
         found.removeAll { plan in
             let inAgentArea = ScanResult.containsPath(plan.path, in: agentTempRoot)
-                || Self.isInsideWorktreeContainer(plan.path, under: canonicalRoot)
+                || canonicalRoots.contains { Self.isInsideWorktreeContainer(plan.path, under: $0) }
                 || Self.isInsideWorktreeContainer(plan.path, under: home)
             let busy = inAgentArea && plan.paths.contains { Self.wasUsedRecently($0, within: agentIdleInterval) }
             if busy { kept.append(KeptPlan(paths: plan.paths, displayName: plan.displayName, reason: .recentWorktreeBuild)) }
