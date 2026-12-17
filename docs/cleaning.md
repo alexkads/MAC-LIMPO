@@ -72,9 +72,27 @@ MAC-LIMPO ships **48 cleaning categories**. Each one is scanned first — the po
 
 Something missing? [Suggest a category](https://github.com/alexkads/MAC-LIMPO/issues/new?template=feature_request.yml) or [add one yourself](development.md#adding-a-cleaning-category).
 
+### Project folders
+
+Project Builds, Rust Targets and .NET SDKs look for build output in your
+**project folders**, not in one fixed place. The list starts from the common
+folders that exist on your Mac — `~/Projects`, `~/Developer`, `~/dev`, `~/src`,
+`~/code`, `~/repos`, `~/workspace`, `~/source`, `~/git`, `~/Documents/GitHub`
+(GitHub Desktop), `~/IdeaProjects`, `~/AndroidStudioProjects`, `~/StudioProjects`,
+`~/RiderProjects`, `~/Sites`, `~/go/src` and `~/Desktop` — and adds the projects
+other apps already know about: the ones Xcode built (DerivedData), the folders
+opened in VS Code, Cursor, VSCodium and Windsurf, the recent projects of the
+JetBrains IDEs and Android Studio, and Git's `safe.directory` entries. A folder
+inside another one on the list is scanned once.
+
+**Settings › Project Folders** shows the list with where each folder came from;
+add any folder with **Add Folder…** or remove one with ✕ — your choice is kept.
+Your whole home folder, `/`, `~/Library` and system folders can't be added: only
+folders where the usual project markers make sense.
+
 ### Project build safeguards
 
-Project Builds scans `~/Projects` and only offers artifacts larger than 50 MB.
+Project Builds scans the project folders and only offers artifacts larger than 50 MB.
 Next.js output requires a `next` dependency in `package.json`; .NET `bin`/`obj`
 requires a sibling `.csproj`, `.fsproj`, or `.vbproj`; Swift products require
 `Package.swift`. Swift checkouts, editable dependencies, and workspace state stay.
@@ -115,7 +133,7 @@ listed with the reason in the row's tooltip, outside the total.
 
 ### Rust workspaces
 
-Rust Targets discovers `Cargo.toml` files recursively under `~/Projects`, including
+Rust Targets discovers `Cargo.toml` files recursively under the project folders, including
 Tauri applications, workspace members and agent worktrees kept in hidden folders
 (`.claude/worktrees`, `.codex/worktrees`, `.worktrees`) and Git worktrees in any
 hidden folder (a checkout whose `.git` is a file, such as `.wt-feature`). It also finds Cargo output
