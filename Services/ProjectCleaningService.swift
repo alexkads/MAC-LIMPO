@@ -13,8 +13,22 @@ import Foundation
 class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
     let category: CleaningCategory = .development
 
-    /// Configurable paths to scan
-    private let projectRoot = "~/Projects"
+    /// Pastas varridas. Nil = `ProjectRoots.current()` a cada scan, para valer
+    /// o que a pessoa mudou em Ajustes; os testes fixam uma home falsa.
+    private let fixedRoots: [String]?
+
+    init(projectRoots: [String]? = nil) {
+        fixedRoots = projectRoots
+    }
+
+    private func roots() -> [String] {
+        fixedRoots.map { $0.map(ProjectRoots.canonical) } ?? ProjectRoots.current()
+    }
+
+    /// Artefatos em todas as raízes, sem repetir.
+    static func artifactFolders(underRoots roots: [String], activeProjectPaths: Set<String> = []) -> [String] {
+        Array(Set(roots.flatMap { artifactFolders(under: $0, activeProjectPaths: activeProjectPaths) })).sorted()
+    }
 
     /// Apenas saídas comprovadas pelo manifesto do ecossistema.
     static let artifactMarkers: [String: Set<String>] = [
@@ -121,24 +135,22 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
 
     /// CWDs de processos do usuário, obtidos sem shell. Se a inspeção falhar,
     /// preserva os novos artefatos nesta rodada (falha conservadora).
-    private func activeProjectPaths() async -> Set<String>? {
+    private func activeProjectPaths(roots: [String]) async -> Set<String>? {
         let result = await runBlocking {
             self.shell.run("/usr/sbin/lsof", ["-nP", "-a", "-u", String(getuid()), "-d", "cwd", "-Fn"], timeout: 15)
         }
         guard result.exitCode == 0 else { return nil }
-        let root = URL(fileURLWithPath: fileHelper.expandPath(projectRoot)).resolvingSymlinksInPath().path
         return Set(result.output.split(separator: "\n").compactMap { line in
             guard line.first == "n" else { return nil }
             let path = URL(fileURLWithPath: String(line.dropFirst())).resolvingSymlinksInPath().path
-            return ScanResult.containsPath(path, in: root) ? path : nil
+            return roots.contains { ScanResult.containsPath(path, in: $0) } ? path : nil
         })
     }
 
     /// O que a limpeza leva: as pastas de artefato acima do tamanho mínimo.
-    private func candidates(progress: (@Sendable (String) -> Void)? = nil) async -> [(path: String, size: Int64)] {
-        let active = await activeProjectPaths()
-        let root = fileHelper.expandPath(projectRoot)
-        let folders = Self.artifactFolders(under: root, activeProjectPaths: active ?? [root])
+    private func candidates(roots: [String], progress: (@Sendable (String) -> Void)? = nil) async -> [(path: String, size: Int64)] {
+        let active = await activeProjectPaths(roots: roots)
+        let folders = await runBlocking { Self.artifactFolders(underRoots: roots, activeProjectPaths: active ?? Set(roots)) }
         progress?(String(localized: "Measuring \(folders.count) paths…"))
         // Reaproveita a medição de pastas que não mudaram desde o último scan:
         // são centenas de `node_modules`, e remedi-las todas a cada refresh
@@ -153,10 +165,9 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
         Logger.shared.log("Scanning projects for build artifacts...", level: .info)
 
-        let expandedRoot = fileHelper.expandPath(projectRoot)
-        let found = await candidates(progress: progress)
+        let found = await candidates(roots: roots(), progress: progress)
         let items = found
-            .map { "\($0.path.replacingOccurrences(of: expandedRoot, with: "")) (\(fileHelper.formatBytes($0.size)))" }
+            .map { "\(($0.path as NSString).abbreviatingWithTildeInPath) (\(fileHelper.formatBytes($0.size)))" }
 
         return ScanResult(
             category: category,
@@ -173,11 +184,11 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
         var filesRemoved = 0
         var errors: [String] = []
 
-        let measured = await candidates()
+        let roots = roots()
+        let measured = await candidates(roots: roots)
         // A medição pode demorar: verifica uso e marcadores novamente antes de mover.
-        let root = fileHelper.expandPath(projectRoot)
-        let active = await activeProjectPaths()
-        let eligible = Set(Self.artifactFolders(under: root, activeProjectPaths: active ?? [root]))
+        let active = await activeProjectPaths(roots: roots)
+        let eligible = await runBlocking { Set(Self.artifactFolders(underRoots: roots, activeProjectPaths: active ?? Set(roots))) }
         for (path, size) in measured where eligible.contains(path) {
             if fileHelper.trashItem(atPath: path) {
                 bytesRemoved += size

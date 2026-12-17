@@ -67,6 +67,7 @@ let package = Package(
                 "Models/CleaningCategory.swift",
                 "Models/CleaningResult.swift",
                 "Models/NodeVersionManagers.swift",
+                "Models/ProjectRoots.swift",
                 "Models/CleaningOptions.swift",
                 "Models/Theme.swift",
                 "Models/DiskXRay.swift",
@@ -150,6 +151,7 @@ let package = Package(
                 "Views/Popover/CleaningScreen.swift",
                 "Views/Popover/ResultScreen.swift",
                 "Views/Popover/SettingsScreen.swift",
+                "Views/Popover/ProjectFoldersSection.swift",
                 // Utilities
                 "Utilities/FileSystemHelper.swift",
                 "Utilities/ShellExecutor.swift",

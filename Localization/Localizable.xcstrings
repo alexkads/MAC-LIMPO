@@ -432,6 +432,36 @@
         }
       }
     },
+    "Add" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar"
+          }
+        }
+      }
+    },
+    "Add Folder…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar Pasta…"
+          }
+        }
+      }
+    },
+    "Added by you" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionada por você"
+          }
+        }
+      }
+    },
     "Adobe Cache" : {
       "localizations" : {
         "pt-BR" : {
@@ -858,6 +888,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escolher Pasta…"
+          }
+        }
+      }
+    },
+    "Choose a folder that exists." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma pasta que exista."
+          }
+        }
+      }
+    },
+    "Choose a folder where your projects live" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma pasta onde ficam os seus projetos"
           }
         }
       }
@@ -1294,6 +1344,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recolhido"
+          }
+        }
+      }
+    },
+    "Common folder" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasta comum"
           }
         }
       }
@@ -2126,6 +2186,16 @@
         }
       }
     },
+    "Git safe.directory" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "safe.directory do Git"
+          }
+        }
+      }
+    },
     "Give Full Disk Access to measure it" : {
       "localizations" : {
         "pt-BR" : {
@@ -2804,6 +2874,16 @@
         }
       }
     },
+    "No project folders found. Add the folder where your code lives." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma pasta de projeto encontrada. Adicione a pasta onde fica o seu código."
+          }
+        }
+      }
+    },
     "No update server answered. Check your internet connection." : {
       "localizations" : {
         "pt-BR" : {
@@ -3086,6 +3166,26 @@
         }
       }
     },
+    "Project Builds, Rust Targets and .NET look for build output here. Found from common folders and the projects Xcode, VS Code and JetBrains IDEs opened." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project Builds, Rust Targets e .NET procuram saídas de build aqui. Vêm das pastas comuns e dos projetos abertos no Xcode, VS Code e IDEs JetBrains."
+          }
+        }
+      }
+    },
+    "Project Folders" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastas de Projeto"
+          }
+        }
+      }
+    },
     "Queued" : {
       "localizations" : {
         "pt-BR" : {
@@ -3146,6 +3246,46 @@
         }
       }
     },
+    "Recent in JetBrains IDEs" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente nos IDEs JetBrains"
+          }
+        }
+      }
+    },
+    "Recent in VS Code" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente no VS Code"
+          }
+        }
+      }
+    },
+    "Recent in Xcode" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente no Xcode"
+          }
+        }
+      }
+    },
+    "Remove %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirar %@"
+          }
+        }
+      }
+    },
     "Remove Notion asset cache and GPU caches" : {
       "localizations" : {
         "pt-BR" : {
@@ -3202,6 +3342,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove episódios baixados e caches"
+          }
+        }
+      }
+    },
+    "Remove from project folders" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tirar das pastas de projeto"
           }
         }
       }
@@ -3807,6 +3957,16 @@
         }
       }
     },
+    "System folders can't be project folders." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastas do sistema não podem ser pastas de projeto."
+          }
+        }
+      }
+    },
     "Temp Files" : {
       "localizations" : {
         "pt-BR" : {
@@ -4205,6 +4365,16 @@
         }
       }
     },
+    "Your whole home folder is too broad: choose the folder where your projects live." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pasta de início inteira é ampla demais: escolha a pasta onde ficam os seus projetos."
+          }
+        }
+      }
+    },
     "Zed Cache" : {
       "localizations" : {
         "pt-BR" : {
@@ -4453,6 +4623,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "yarn cache clean falhou: %@"
+          }
+        }
+      }
+    },
+    "~/Library holds app data, not projects: its caches have their own categories." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/Library guarda dados de apps, não projetos: os caches dela têm categorias próprias."
           }
         }
       }
