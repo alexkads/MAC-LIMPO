@@ -79,6 +79,7 @@ let package = Package(
                 "Services/CleaningServiceRegistry.swift",
                 "Services/UpdateChecker.swift",
                 "Services/UpdateInstaller.swift",
+                "Services/CleaningNotifications.swift",
                 "Services/AppleIntelligenceService.swift",
                 "Services/PathBasedCleaningService.swift",
                 "Services/JobRunner.swift",
@@ -177,9 +178,11 @@ let package = Package(
                 "Utilities/DirectorySizeCache.swift",
                 "Utilities/TreemapRenderer.swift",
                 "Utilities/TreemapMetal.swift",
+                "Utilities/MetalBar.swift",
                 "Utilities/TreemapFlags.swift",
                 "Utilities/SizeFormat.swift",
                 "Utilities/ScanTuning.swift",
+                "Utilities/LaunchMetrics.swift",
                 "Intents/MACLIMPOIntents.swift"
             ]
         ),

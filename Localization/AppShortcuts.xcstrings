@@ -1,0 +1,116 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Clean ${category} with ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpar ${category} com o ${applicationName}"
+          }
+        }
+      }
+    },
+    "Clean a category with ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpar uma categoria com o ${applicationName}"
+          }
+        }
+      }
+    },
+    "Clean storage with ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpar o armazenamento com o ${applicationName}"
+          }
+        }
+      }
+    },
+    "Free disk space in ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espaço livre em disco no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Get storage advice from ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedir uma dica de armazenamento ao ${applicationName}"
+          }
+        }
+      }
+    },
+    "How much can ${category} free in ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quanto ${category} pode liberar no ${applicationName}"
+          }
+        }
+      }
+    },
+    "How much free space with ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quanto espaço livre no ${applicationName}"
+          }
+        }
+      }
+    },
+    "How much space can ${applicationName} reclaim" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quanto espaço o ${applicationName} pode liberar"
+          }
+        }
+      }
+    },
+    "Measure a category with ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medir uma categoria com o ${applicationName}"
+          }
+        }
+      }
+    },
+    "Open Disk X-Ray in ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir o Disk X-Ray no ${applicationName}"
+          }
+        }
+      }
+    },
+    "Scan storage with ${applicationName}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analisar o armazenamento com o ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

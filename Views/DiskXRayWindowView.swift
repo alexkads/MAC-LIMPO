@@ -320,8 +320,16 @@ private struct ScanProgressView: View {
                 .symbolEffect(.pulse, isActive: model.isScanning)
             if model.isScanning {
                 if let progress = model.progress, progress.estimatedItems > 0 {
-                    ProgressView(value: min(1, Double(progress.items) / Double(progress.estimatedItems)))
-                        .frame(maxWidth: 360)
+                    // Na GPU, com o fluxo de "varrendo" (`MetalBar`).
+                    MetalBar(configuration: MetalBarConfiguration(
+                        segments: [.init(fraction: min(1, Double(progress.items) / Double(progress.estimatedItems)), color: .purple)],
+                        track: Color.primary.opacity(0.1), cornerRadius: 4, flowing: true
+                    ))
+                    .frame(maxWidth: 360)
+                    .frame(height: 8)
+                    .accessibilityElement()
+                    .accessibilityLabel("Scanning")
+                    .accessibilityValue(Text(min(1, Double(progress.items) / Double(progress.estimatedItems)), format: .percent.precision(.fractionLength(0))))
                     Text("\(SizeFormat.count(progress.items)) items · \(SizeFormat.bytes(progress.physicalBytes))")
                         .font(.headline.monospacedDigit())
                     Text(Firmlinks.system().displayPath(progress.currentPath))
@@ -331,7 +339,11 @@ private struct ScanProgressView: View {
                         .truncationMode(.middle)
                         .frame(maxWidth: 520)
                 } else {
-                    ProgressView().controlSize(.small)
+                    MetalBar(configuration: MetalBarConfiguration(
+                        segments: [.init(fraction: 0, color: .purple)], track: Color.primary.opacity(0.1),
+                        cornerRadius: 3, indeterminate: true
+                    ))
+                    .frame(width: 180, height: 6)
                     Text("Preparing…").foregroundStyle(.secondary)
                 }
             } else {

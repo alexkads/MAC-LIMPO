@@ -158,9 +158,10 @@ struct HomeScreen: View {
             .accessibilityElement(children: .combine)
 
             if first {
-                ProgressView(value: Double(viewModel.scannedCount), total: Double(max(1, viewModel.services.count)))
-                    .progressViewStyle(.linear)
+                PopoverProgressBar(value: Double(viewModel.scannedCount) / Double(max(1, viewModel.services.count)))
+                    .accessibilityElement()
                     .accessibilityLabel("Checking")
+                    .accessibilityValue("\(viewModel.scannedCount) of \(viewModel.services.count)")
                 Text("The first check takes about a minute. You can review what's already been measured.")
                     .font(.system(size: 12))
                     .foregroundStyle(style.secondary)

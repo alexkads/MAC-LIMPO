@@ -77,11 +77,39 @@ class MenuBarViewModel: ObservableObject {
     /// Shared registry used by the UI, App Intents and Apple Intelligence.
     let services = CleaningServiceRegistry.shared.services
 
+    private var observers: [NSObjectProtocol] = []
+
     init() {
         JobsModel.shared.start()
         refreshDiskStats()
         scanAllCategories()
         startDiskStatsTimer()
+        // Um App Intent limpou categorias: mede de novo o que mudou.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .macLimpoCategoriesCleaned, object: nil, queue: .main
+        ) { [weak self] note in
+            let categories = note.userInfo?["categories"] as? [CleaningCategory] ?? []
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshDiskStats()
+                for category in categories { self.scanCategory(category) }
+                self.scanCategory(.trash)
+            }
+        })
+        // Ação escolhida numa notificação do fim da limpeza.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .macLimpoNotificationAction, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let action = note.object as? CleaningNotifications.Action else { return }
+            MainActor.assumeIsolated { self?.handle(action) }
+        })
+    }
+
+    func handle(_ action: CleaningNotifications.Action) {
+        switch action {
+        case .showResult: showResult()
+        case .reviewEmptyTrash: reviewEmptyTrash()
+        }
     }
 
     func refreshDiskStats() {
@@ -219,7 +247,10 @@ class MenuBarViewModel: ObservableObject {
                 self.scanAllInProgress = false
                 let first = self.lastScanFinished == nil
                 self.lastScanFinished = Date()
-                if first { self.openDevelopmentScreen() }
+                if first {
+                    self.openDevelopmentScreen()
+                    LaunchMetrics.shared.firstScanFinished()
+                }
 
                 if self.scanAllRequestedWhileRunning {
                     self.scanAllRequestedWhileRunning = false
@@ -264,6 +295,7 @@ class MenuBarViewModel: ObservableObject {
             })
         }
         let elapsed = Date().timeIntervalSince(started)
+        LaunchMetrics.shared.record(category.rawValue, seconds: elapsed)
 
         if scanned == nil {
             logger.log("Scan de \(category.rawValue) excedeu \(Int(Self.scanDeadline))s e foi abandonado", level: .error)
@@ -273,6 +305,7 @@ class MenuBarViewModel: ObservableObject {
 
         await MainActor.run {
             if let scanned {
+                LaunchMetrics.shared.mark("firstCategory")
                 scanResults[category] = scanned
             } else if scanResults[category] == nil {
                 scanResults[category] = ScanResult(
@@ -390,6 +423,10 @@ class MenuBarViewModel: ObservableObject {
             } else {
                 hasUnseenResult = true
             }
+            // Popover fechado (ou em outra tela): avisa com ações.
+            if let run, screen != .result || AppDelegate.shared?.isPopoverShown != true {
+                CleaningNotifications.notifyFinished(run)
+            }
             logger.log("Limpeza de \(categories.count) categorias: \(run?.freed ?? 0) bytes em \(Int(run?.duration ?? 0))s", level: .info)
         }
     }
@@ -505,7 +542,7 @@ struct MenuBarView: View {
 
     static let size = CGSize(width: 380, height: 720)
 
-    @StateObject private var viewModel = MenuBarViewModel()
+    @StateObject private var viewModel: MenuBarViewModel
     @StateObject private var launchAtLoginService = LaunchAtLoginService()
     @ObservedObject private var cleaningOptions = CleaningOptions.shared
     @ObservedObject private var themeManager = ThemeManager.shared
@@ -514,7 +551,11 @@ struct MenuBarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onOpenDiskXRay: () -> Void
 
-    init(onOpenDiskXRay: @escaping () -> Void = {}) {
+    /// `model`: o do AppDelegate, criado logo na abertura do app para a
+    /// verificação já estar pronta (ou adiantada) no primeiro clique. Sem ele
+    /// (retratos de desenvolvimento), o popover cria o próprio.
+    init(model: MenuBarViewModel? = nil, onOpenDiskXRay: @escaping () -> Void = {}) {
+        _viewModel = StateObject(wrappedValue: model ?? MenuBarViewModel())
         self.onOpenDiskXRay = onOpenDiskXRay
     }
 

@@ -8,6 +8,9 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 ## [Unreleased]
 
 ### ✨ Adicionado
+- **Atalhos, Spotlight e Siri de verdade** (#30): o bundle agora leva o `Metadata.appintents` (o `swift build` não o gerava, então os atalhos nem apareciam no sistema). Novos: **Limpar categoria** e **Medir categoria** (cada categoria é uma entidade, achada pelo nome, também no Spotlight), **Espaço livre**, **Dica de armazenamento** (Apple Intelligence local), **Abrir o Disk X-Ray** e **Abrir o MAC-LIMPO**, com frases em português. Limpar sempre pede confirmação e diz se vai para o Lixo ou sai de vez; o popover se atualiza depois. Dá para pôr qualquer um na Central de Controle pelo controle "Atalho" do macOS.
+- **Aviso no fim da limpeza**: terminada com o popover fechado, sai uma notificação com **Mostrar Resultado** e, se algo foi para o Lixo, **Esvaziar o Lixo…** (abre a Revisão; nunca esvazia direto).
+- **Barras na GPU (Metal)**: a barra do disco cresce até o valor e um brilho passa sobre o que dá para liberar; o progresso da primeira verificação, da limpeza (listras que correm, faíscas e a frente iluminada) e da varredura do Disk X-Ray também. Todos os temas (halo nos neon); Reduzir Movimento desliga a animação e Reduzir Transparência/Aumentar Contraste, o brilho e o halo.
 - **Jobs de limpeza** (#31): limpezas que só fazem sentido em alguns Macs viram jobs que você monta no menu (**Seus jobs › Gerenciar jobs**): onde procurar (pastas, `*` no caminho, padrões de nome), o que pode sair (idade, manter os N mais novos, tamanho, só ao lado de um arquivo, pular com um app aberto), como sai (Lixo, de vez ou comando sem shell) e quando (manual, semanal ou com pouco espaço). Só sai o que a prévia mostra, refeita na hora de rodar; a home, `~/Library`, dados de apps e pastas pessoais sem filtro são recusados. Jobs prontos na galeria e arquivos JSON para exportar e importar.
 - **Jobs pelo MCP** (#31): `jobs_list`, `templates_list`, `job_preview`, `job_propose`, `job_run` e `job_history`. O agente propõe e você aprova no menu; `job_run` pede a sua confirmação (com notificação), a menos que você tenha liberado aquele job.
 - **MAC-LIMPO conversa com agentes de IA (MCP)** (#28): `MAC-LIMPO --mcp` é um servidor MCP para Claude Desktop, Claude Code, Cursor, VS Code e Windsurf, com as ferramentas `disk_status`, `dev_environment`, `list_categories`, `scan`, `project_artifacts`, `clean_project` e `clean`. Em **Ajustes → Agentes de IA**, um clique conecta cada cliente instalado (preservando o resto do arquivo, com cópia do original) ou copia a configuração. As ferramentas que apagam são marcadas como destrutivas, `clean` exige as categorias pelo nome e não esvazia o Lixo, e `clean_project` só leva para o Lixo pastas provadas pelo manifesto e de projetos parados.
@@ -53,6 +56,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - **IDE Cache**: apaga extensões que o próprio editor marcou em `extensions/.obsolete` (VS Code, Cursor, Trae, Antigravity, Windsurf, Kiro) e entradas do histórico local (`User/History`) sem toque há mais de 90 dias.
 - **Docker**: remove a cópia em `com.docker.install/in_progress` só quando a versão em staging não é mais nova que a instalada — uma atualização pendente é preservada.
 - Novos caminhos: cache do Yarn Berry (`~/.yarn/berry/cache`), `DocumentationCache` do Xcode e índice do Continue (`~/.continue/index`).
+
 
 ### 🐛 Corrigido
 - **Xcode Cache não apaga mais `.build` de pacotes SwiftPM** (#31): ele procurava `.build` com `find` em `~/Developer`, `~/Projects` e `~/Documents` e apagava de vez a pasta inteira, com os checkouts editados das dependências, sem mostrar isso no scan. Os produtos do SwiftPM continuam saindo pelo Project Builds, que leva só `debug`/`release` e manda para o Lixo.
@@ -106,6 +110,9 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - **Requisito baixou para macOS 26.6+** (Apple silicon), o mínimo do Xcode 27/Swift 6.4 — o app não usa nada exclusivo do macOS 27. O `install.sh` confere versão principal e secundária, aponta a atualização gratuita para quem está no 26.0–26.5 e recusa Macs Intel com uma mensagem clara.
 
 ### ⚡️ Desempenho
+- **Primeira verificação ~2,5× mais rápida** (88 s → 35 s, mediana, aqui): Rust Targets rodava um `cargo metadata` por `Cargo.toml`, em série (1.240 manifestos, ~85 s). Agora pula os membros de um workspace já resolvido (314 chamadas), roda em paralelo e percorre projetos, pastas ocultas e scratchpads ao mesmo tempo, sem o estrangulamento de I/O do QoS `.utility`.
+- **A verificação começa quando o app abre**, não no primeiro clique: quem abre o popover meio minuto depois do login já encontra a lista pronta.
+- **O shader da barra compila fora da thread principal**, na abertura. `MACLIMPO_MEASURE=<json>` mede abertura, primeira verificação, as categorias mais lentas e os travamentos da thread principal.
 - System Data mede os caminhos com `du` em lotes, em vez de um processo por caminho (antes eram mais de mil só nos containers).
 
 ### Planejado
