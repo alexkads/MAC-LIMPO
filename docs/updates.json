@@ -1,28 +1,28 @@
 {
-  "version": "1.3.43",
+  "version": "1.3.44",
   "date": "2026-12-31",
   "important": false,
-  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.43",
+  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.44",
   "notes": {
     "en": {
-      "title": "Updating no longer cuts off your AI agent's tools",
+      "title": "The number you see is what a cleanup removes",
       "changes": [
-        "The installer leaves the MCP server running: before, every update killed it and Claude Desktop lost the tools until it was restarted.",
-        "From this version on, the server reloads itself into the new version when idle and tells the agent it was updated.",
-        "Agent calls are served in parallel and answer within 45 seconds; long scans and cleanups continue in the background and the next call picks them up.",
-        "The open app measures again whatever an agent cleaned."
+        "Messages, Creative Apps, App Cache, Temp Files and Docker no longer count things the cleanup never touches.",
+        "Logs looks at the age of each file: a log folder still in use could be removed whole.",
+        "Review tells you what Aggressive mode adds in each category you ticked.",
+        "\"Goes to the Trash\" only when it does: system .NET SDKs are deleted for good, and the screen now says so."
       ],
-      "why": "After an update, the agent's MAC-LIMPO tools failed without any warning."
+      "why": "Some categories promised more space than they freed, and Aggressive mode's warnings were never shown."
     },
     "pt-BR": {
-      "title": "Atualizar não derruba mais as ferramentas do seu agente de IA",
+      "title": "O número que você vê é o que a limpeza remove",
       "changes": [
-        "O instalador deixa o servidor MCP rodando: antes, toda atualização o matava e o Claude Desktop ficava sem as ferramentas até ser reiniciado.",
-        "A partir desta versão, o servidor troca a si mesmo pela versão nova quando está ocioso e avisa o agente de que foi atualizado.",
-        "As chamadas dos agentes são atendidas em paralelo e respondem em até 45 segundos; medições e limpezas longas seguem em segundo plano e a chamada seguinte pega o resultado.",
-        "O app aberto mede de novo o que um agente limpou."
+        "Messages, Creative Apps, App Cache, Temp Files e Docker não contam mais o que a limpeza nunca toca.",
+        "Logs olha a idade de cada arquivo: uma pasta de log ainda em uso podia sair inteira.",
+        "A Revisão diz o que o modo agressivo acrescenta em cada categoria marcada.",
+        "\"Vai para o Lixo\" só quando vai: os SDKs do .NET do sistema saem de vez, e agora a tela diz isso."
       ],
-      "why": "Depois de uma atualização, as ferramentas do MAC-LIMPO no agente falhavam sem nenhum aviso."
+      "why": "Algumas categorias prometiam mais espaço do que liberavam, e os avisos do modo agressivo nunca apareciam."
     }
   }
 }
