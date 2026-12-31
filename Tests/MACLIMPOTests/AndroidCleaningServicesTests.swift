@@ -341,12 +341,12 @@ final class AndroidCleaningServicesTests: XCTestCase {
     /// Lê processos de verdade: argumento com espaço continua um só.
     func testReadsRealProcessArguments() throws {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.executableURL = URL(fileURLWithPath: "/bin/bash") // o /bin/sh troca de executável ao abrir
         process.arguments = ["-c", "sleep 20; true", "-avd", "nome com espaço"]
         try process.run()
         defer { process.terminate() }
         let read = try XCTUnwrap(RunningProcess.read(pid: process.processIdentifier))
-        XCTAssertEqual(read.name, "sh")
+        XCTAssertEqual(read.name, "bash")
         XCTAssertEqual(Array(read.arguments.dropFirst()), process.arguments)
         XCTAssertTrue(try XCTUnwrap(RunningProcess.all()).contains(read))
         XCTAssertNil(RunningProcess.parse([1, 0, 0, 0]))

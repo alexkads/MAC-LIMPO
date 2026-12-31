@@ -21,13 +21,13 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | **Cypress** | Clean Cypress test data and browser binary cache |
 | **Dart Analysis** | Dart analysis server cache used by Flutter and Dart editors (rebuilt when a project opens) |
 | **Dev Packages** | Clear npm, pip, brew, and cargo caches |
-| **Docker** | Remove unused containers, images, and volumes |
+| **Docker** | Remove unused images, build cache and unused cache volumes (stopped containers stay) |
 | **Expo Cache** | Clear Expo Go, APK, and simulator app caches |
 | **Go Cache** | Clean Go module cache, build cache, and gopls |
 | **Gradle Cache** | Gradle and Android build caches and old Gradle versions, downloaded again on the next build (permanent removal) |
-| **Homebrew** | Clear Homebrew package download cache |
+| **Homebrew** | Clear Homebrew downloads, old versions and dependencies nothing uses |
 | **IDE Cache** | Clean JetBrains, VS Code, Cursor caches |
-| **iOS Simulators** | Remove old iOS Simulator devices and data |
+| **iOS Simulators** | Simulators with their apps, accounts and data, and old runtimes: you choose which ones to clean (never part of Clean All) |
 | **Kotlin Native** | Kotlin/Native toolchains and dependencies untouched for 30+ days, and old Kotlin daemon logs (re-downloaded by Gradle) |
 | **Node Versions** | Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major) |
 | **NuGet Cache** | Clear the global NuGet package cache (restored on dotnet build) |
@@ -46,7 +46,7 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 |---|---|
 | **App Leftovers** | Remove data from uninstalled apps (JetBrains, Trae, etc) |
 | **Logs** | Clean up old system and app logs (30+ days) |
-| **System Data** | Deep clean system caches and temporary data |
+| **System Data** | Caches of closed apps and of command-line tools, rebuilt when needed |
 | **Temp Files** | Delete temporary files and caches |
 | **Trash Bin** | Empty the Trash for good (not part of Clean All) |
 | **Var Folders** | Clean /var/folders temp caches (Chrome, Metal, clang) |
@@ -59,7 +59,7 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | **App Cache** | Clear application caches |
 | **Browser Cache** | Clear Safari, Chrome, Firefox cache |
 | **Creative Apps** | Clean Canva, Affinity, Figma caches |
-| **Google Cache** | Clear Chrome regenerable profile caches and old Google Updater versions |
+| **Google Cache** | Clear Chrome regenerable profile caches (AI models need aggressive mode) |
 | **Notion Cache** | Remove Notion asset cache and GPU caches |
 | **Old Downloads** | Move downloads untouched for 30+ days to the Trash |
 
@@ -67,7 +67,7 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 
 | Category | What it cleans |
 |---|---|
-| **Mail Attachments** | Clean old Mail app attachments |
+| **Mail Attachments** | Copies of attachments opened in Mail, untouched for 30+ days |
 | **Messages Attachments** | Remove old Messages attachments |
 | **Messaging Apps** | Clean WhatsApp, Teams, Discord caches |
 | **Slack Cache** | Clear Slack cache and temp files |
@@ -131,7 +131,7 @@ requires a sibling `.csproj`, `.fsproj`, or `.vbproj`; Swift products require
 `Package.swift`. Swift checkouts, editable dependencies, and workspace state stay.
 Symbolic links and unrelated hidden folders are skipped. For these new artifacts,
 projects with a running process whose working directory is in that project (or its
-monorepo parent) are skipped. Next.js lock files also prevent cleanup. If process
+monorepo parent) are skipped — `node_modules` and `build` included. Next.js lock files also prevent cleanup. If process
 inspection fails, the new artifacts are kept. Eligibility is checked again after
 measurement, before moving items to the Trash. This is a best-effort check; a
 process can start after inspection.
@@ -141,6 +141,27 @@ covered by System Data and a dedicated cleaner is counted once. Individual cards
 still show what that category covers. Docker and other tool-reported amounts
 without filesystem paths remain estimates; hard links and APFS clones can also
 make the actual free-space change differ.
+
+### What stays because it is in use
+
+Whatever an open app or a running process uses is kept and listed under *In use now*
+with the reason: an MCP server started by `npx` or `uvx`, a Playwright browser, a Node
+version, the caches of an open app, DerivedData while `xcodebuild` runs. It is checked
+again right before each removal.
+
+### Docker
+
+Docker is only cleaned on this Mac: when the current context (or `DOCKER_HOST`) points to
+another machine, nothing is measured or removed there. Stopped containers stay — a
+database created without a named volume lives inside them — and so do networks. Only
+**Docker full cleanup** removes them.
+
+### iOS Simulators
+
+Each simulator is a line with its runtime, installed apps and size. Erasing one deletes its
+apps, accounts and data for good, so you tick them one by one; a running simulator can't be
+ticked. Old runtimes are listed too: removing one keeps its simulators, which open again
+after you download it.
 
 ### Cargo home (`~/.cargo`)
 

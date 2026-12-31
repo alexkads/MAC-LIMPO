@@ -8,8 +8,7 @@ import Synchronization
 /// ou Flutter, `dist` de pacote Python. `build`/`dist` de projeto JavaScript
 /// ficam — o electron-builder guarda ícones e entitlements versionados em
 /// `build/`, e há bibliotecas que versionam o `dist/`. Tudo vai para a Lixeira.
-/// Next.js, .NET, produtos Swift, caches de Gradle/Kotlin/Dart e de frameworks JS
-/// exigem manifesto e projeto sem processo ativo (um `next dev`, o daemon do
+/// Todos exigem manifesto e projeto sem processo ativo (um `next dev`, o daemon do
 /// Gradle ou o analisador do Dart rodando ali deixam a pasta em paz).
 /// Rust `target/` dirs live in `RustTargetsCleaningService` — they dwarf everything
 /// else here, so they get their own category instead of hiding inside this total.
@@ -57,14 +56,6 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
         "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"
     ]
 
-    /// Artefatos que só saem com o projeto parado (sem processo com a pasta
-    /// como diretório de trabalho). `node_modules`, `build` e `dist` seguem a
-    /// regra de sempre.
-    static let requiresIdleProject: Set<String> = [
-        ".next", ".build", ".dart_tool", ".gradle", ".kotlin", ".turbo", ".angular", ".svelte-kit", ".nuxt",
-        ".parcel-cache"
-    ]
-
     static let minimumSize: Int64 = 50 * 1024 * 1024
 
     /// Pastas ocultas só entram quando reconhecidas explicitamente. Links nunca
@@ -93,13 +84,12 @@ class ProjectCleaningService: BaseCleaningService, CleaningService, @unchecked S
                     if !name.hasPrefix(".") { descend.append(url.path) }
                     continue
                 }
-                let newArtifact = isDotnet || requiresIdleProject.contains(name)
-                if newArtifact {
-                    let projectPath = project.resolvingSymlinksInPath().path
-                    guard !activeProjectPaths.contains(where: {
-                        ScanResult.containsPath($0, in: projectPath) || ScanResult.containsPath(projectPath, in: $0)
-                    }) else { continue }
-                }
+                // Só com o projeto parado: tirar o `node_modules` ou o `build` de um
+                // servidor de desenvolvimento aberto o derruba.
+                let projectPath = project.resolvingSymlinksInPath().path
+                guard !activeProjectPaths.contains(where: {
+                    ScanResult.containsPath($0, in: projectPath) || ScanResult.containsPath(projectPath, in: $0)
+                }) else { continue }
                 if name == ".next" {
                     let fm = FileManager.default
                     guard isNextProject(at: project),

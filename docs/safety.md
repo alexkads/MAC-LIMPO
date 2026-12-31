@@ -21,11 +21,16 @@ MAC-LIMPO removes **caches, build output, logs and temporary files** that tools 
 
 ## What it never does
 
-- Delete Docker **data volumes** (databases, uploads). It removes unused images, build cache, stopped
-  containers and only those unused volumes whose names mark them as rebuildable caches (e.g. `cargo-target`,
+- Delete Docker **data volumes** (databases, uploads). It removes unused images, build cache
+  and only those unused volumes whose names mark them as rebuildable caches (e.g. `cargo-target`,
   `node-modules`, `next-cache`).
 - Remove the toolchains you rely on: the rustup default, `rustup override` and channel toolchains
   (stable/beta/nightly), the nvm `default` alias and the newest Node of each major version stay.
+- Erase an **iOS simulator** on its own, for the same reason as Android emulators: you tick them one by one.
+- Clean Docker on another machine, or remove a **stopped container** — its database may live inside it — unless you turn
+  on Docker full cleanup. Unused anonymous volumes, which Docker itself treats as disposable, are removed.
+- Take what an open app or a running process is using.
+- Remove an app's storage, settings, login, history or iCloud sync state. Only folders that are caches go.
 - Remove an **Android emulator** on its own: they hold accounts and data, so they are left out of *Clean All*, Shortcuts
   and AI agents. You tick them one by one, they only go to the Trash, and a running one can't be chosen. System images
   used by an emulator and NDKs a project asks for stay too.

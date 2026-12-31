@@ -63,7 +63,7 @@ Mais detalhes no [guia de instalação](https://alexkads.github.io/MAC-LIMPO/pt/
 
 **50 categorias de limpeza**, agrupadas e medidas antes de qualquer remoção:
 
-- **Desenvolvimento** — DerivedData e archives do Xcode, simuladores iOS, imagens e build cache do Docker, `node_modules`, `target/` do Rust e o cache de build do Cargo (`~/.cargo/build`), Cargo, Go, pnpm, Bun, npm/pip, NuGet, pub (Dart/Flutter), Gradle, imagens e NDKs sem uso do Android SDK, emuladores do Android (um a um), SDKs do .NET, versões antigas do Node (nvm, fnm, volta, asdf, mise, n), caches de IDEs (VS Code, Cursor, JetBrains, Zed), Playwright, Cypress, Expo, modelos de IA locais.
+- **Desenvolvimento** — DerivedData do Xcode, simuladores iOS (um a um), imagens e build cache do Docker, `node_modules`, `target/` do Rust e o cache de build do Cargo (`~/.cargo/build`), Cargo, Go, pnpm, Bun, npm/pip, NuGet, pub (Dart/Flutter), Gradle, imagens e NDKs sem uso do Android SDK, emuladores do Android (um a um), SDKs do .NET, versões antigas do Node (nvm, fnm, volta, asdf, mise, n), caches de IDEs (VS Code, Cursor, JetBrains, Zed), Playwright, Cypress, Expo, modelos de IA locais.
 - **Sistema** — logs, arquivos temporários, `/var/folders`, caches de apps, Lixeira, System Data.
 - **Apps e navegadores** — caches do Safari/Chrome/Firefox, Spotify, Adobe, Notion, apps criativos, restos de apps desinstalados.
 - **Comunicação** — Slack, anexos do Messages e do Mail, caches do WhatsApp/Teams/Discord.

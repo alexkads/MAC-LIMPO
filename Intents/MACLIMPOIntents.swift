@@ -225,7 +225,7 @@ struct CleanCategoryIntent: AppIntent {
     /// O texto da confirmação, conforme a categoria apaga de vez ou manda para o Lixo.
     static func confirmation(for category: CleaningCategory, size: String) -> String {
         if category == .docker, CleaningOptions.shared.dockerFullCleanup {
-            return String(localized: "Clean \(category.displayName) (\(size))? Full Docker cleanup is on: unused images, volumes and the build cache are deleted for good.")
+            return String(localized: "Clean \(category.displayName) (\(size))? Docker full cleanup is on: all containers are stopped and deleted for good, with all images and volumes — databases included.")
         }
         switch category.removal {
         case .permanent:
@@ -251,7 +251,12 @@ struct CleanAllStorageIntent: AppIntent {
 
         // Como no Clean All do popover, a Lixeira fica de fora: esvaziá-la aqui
         // apagaria de vez o que as outras categorias acabaram de mandar para lá.
-        let services = CleaningServiceRegistry.shared.services.filter { $0.key.includedInCleanAll }
+        // Com a limpeza total do Docker ligada, ele também fica: apagar todos os
+        // contêineres e volumes pede uma confirmação que diga isso.
+        let skipsDocker = CleaningOptions.shared.dockerFullCleanup
+        let services = CleaningServiceRegistry.shared.services.filter {
+            $0.key.includedInCleanAll && !($0.key == .docker && skipsDocker)
+        }
         let results = await withTaskGroup(of: CleaningResult.self, returning: [CleaningResult].self) { group in
             for service in services.values {
                 group.addTask { await service.cleanOffPool() }

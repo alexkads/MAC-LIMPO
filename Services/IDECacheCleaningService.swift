@@ -5,51 +5,25 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
 
     // Caches de IDEs - JetBrains, VS Code, Cursor
 
-    /// JetBrains - versões antigas podem ser removidas com segurança
-    private func getJetBrainsPaths() -> [String] {
-        var paths: [String] = []
-        let jetBrainsPath = fileHelper.expandPath("~/Library/Application Support/JetBrains")
-
-        if fileHelper.fileExists(atPath: jetBrainsPath) {
-            let contents = fileHelper.contentsOfDirectory(atPath: jetBrainsPath)
-
-            // Agrupar por produto para identificar versões antigas
-            var productVersions: [String: [(version: String, path: String)]] = [:]
-
-            for dir in contents {
-                // Extrair nome do produto e versão (ex: Rider2024.3 -> Rider, 2024.3)
-                if dir.range(of: #"^([A-Za-z]+)(\d+\.\d+)$"#, options: .regularExpression) != nil {
-                    let fullPath = (jetBrainsPath as NSString).appendingPathComponent(dir)
-                    let product = String(dir[dir.startIndex ..< dir.index(dir.startIndex, offsetBy: dir.count - 6)])
-                    let version = String(dir.suffix(6))
-
-                    if productVersions[product] == nil {
-                        productVersions[product] = []
-                    }
-                    productVersions[product]?.append((version, fullPath))
-                }
-            }
-
-            // Para cada produto, manter apenas a versão mais recente
-            for (_, versions) in productVersions {
-                let sorted = versions.sorted { $0.version > $1.version }
-                if sorted.count > 1 {
-                    // Adicionar todas exceto a mais recente
-                    for i in 1 ..< sorted.count {
-                        paths.append(sorted[i].path)
-                    }
-                }
-            }
+    /// JetBrains: só caches e logs. Os ajustes de versões antigas
+    /// (`Application Support/JetBrains`) ficam: guardam scratches, consoles SQL e
+    /// plugins, e a versão antiga pode ser a que a pessoa usa. O `LocalHistory`
+    /// mora dentro do cache e também fica. Com uma IDE aberta, nada sai.
+    static func jetBrainsPaths(home: String = NSHomeDirectory(), activity: Activity) -> [String] {
+        guard !activity.isOpen("com.jetbrains") else { return [] }
+        let helper = FileSystemHelper.shared
+        let caches = (home as NSString).appendingPathComponent("Library/Caches/JetBrains")
+        let logs = (home as NSString).appendingPathComponent("Library/Logs/JetBrains")
+        let children = helper.contentsOfDirectory(atPath: caches).flatMap { product -> [String] in
+            let folder = (caches as NSString).appendingPathComponent(product)
+            return helper.contentsOfDirectory(atPath: folder).filter { $0 != "LocalHistory" }
+                .map { (folder as NSString).appendingPathComponent($0) }
         }
+        return children.sorted() + (helper.fileExists(atPath: logs) ? [logs] : [])
+    }
 
-        // Caches específicos do JetBrains (seguros de limpar)
-        let jetBrainsCaches = [
-            "~/Library/Caches/JetBrains",
-            "~/Library/Logs/JetBrains"
-        ]
-        paths.append(contentsOf: jetBrainsCaches)
-
-        return paths
+    private func getJetBrainsPaths() -> [String] {
+        Self.jetBrainsPaths(activity: Activity.current())
     }
 
     /// VS Code. O workspaceStorage não entra aqui: tem regra própria
@@ -65,9 +39,7 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         // Crashpad
         "~/Library/Application Support/Code/Crashpad",
         // GPU Cache
-        "~/Library/Application Support/Code/GPUCache",
-        // WebStorage
-        "~/Library/Application Support/Code/WebStorage"
+        "~/Library/Application Support/Code/GPUCache"
     ]
 
     /// Cursor - similar ao VS Code
@@ -309,37 +281,13 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         totalSize += orphans.size
         items.append(contentsOf: orphans.items)
 
-        // JetBrains - versões antigas
-        let jetBrainsPaths = getJetBrainsPaths()
-        var jetBrainsSize: Int64 = 0
-        var jetBrainsOldVersions: [String] = []
-
-        for path in jetBrainsPaths {
-            let expandedPath = path.hasPrefix("~") ? fileHelper.expandPath(path) : path
-            if fileHelper.fileExists(atPath: expandedPath) {
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                if size > 0 {
-                    jetBrainsSize += size
-                    pathSizes[expandedPath] = size
-                    let name = (expandedPath as NSString).lastPathComponent
-                    if !name.contains("Caches"), !name.contains("Logs") {
-                        jetBrainsOldVersions.append(name)
-                    }
-                }
-            }
-        }
-
+        // JetBrains
+        let jetBrains = await fileHelper.sizesOfDirectoriesAsync(atPaths: getJetBrainsPaths())
+        let jetBrainsSize = jetBrains.values.reduce(0, +)
         if jetBrainsSize > 0 {
             totalSize += jetBrainsSize
-            var description = "JetBrains: \(fileHelper.formatBytes(jetBrainsSize))"
-            if !jetBrainsOldVersions.isEmpty {
-                description += " (\(jetBrainsOldVersions.count) versões antigas)"
-            }
-            items.append(description)
-            logger.log(
-                "JetBrains: \(fileHelper.formatBytes(jetBrainsSize)) - \(jetBrainsOldVersions.joined(separator: ", "))",
-                level: .debug
-            )
+            pathSizes.merge(jetBrains, uniquingKeysWith: max)
+            items.append("JetBrains: \(fileHelper.formatBytes(jetBrainsSize))")
         }
 
         // VS Code
@@ -415,70 +363,15 @@ class IDECacheCleaningService: BaseCleaningService, CleaningService, @unchecked 
         // workspaceStorage de projetos que não existem mais (Lixeira)
         await cleanOrphanedWorkspaceStorage(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
 
-        // Limpar JetBrains (versões antigas e caches)
-        let jetBrainsPaths = getJetBrainsPaths()
-        for path in jetBrainsPaths {
-            let expandedPath = path.hasPrefix("~") ? fileHelper.expandPath(path) : path
-            if fileHelper.fileExists(atPath: expandedPath) {
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                let name = (expandedPath as NSString).lastPathComponent
-
-                do {
-                    try fileHelper.removeItem(atPath: expandedPath)
-                    bytesRemoved += size
-                    filesRemoved += 1
-                    logger.log("Removido JetBrains \(name): \(fileHelper.formatBytes(size))", level: .debug)
-                } catch {
-                    errors.append(String(localized: "Failed to clean \(name)"))
-                    logger.log("Falha ao remover: \(expandedPath)", level: .error)
-                }
-            }
-        }
-
-        // Limpar VS Code (incluindo workspaceStorage)
-        for path in vscodePaths {
-            let expandedPath = fileHelper.expandPath(path)
-            if fileHelper.fileExists(atPath: expandedPath) {
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                do {
-                    try fileHelper.removeItem(atPath: expandedPath)
-                    bytesRemoved += size
-                    filesRemoved += 1
-                    logger.log("Removido VS Code cache: \(fileHelper.formatBytes(size))", level: .debug)
-                } catch {
-                    logger.log("Falha ao remover VS Code cache: \(path)", level: .error)
-                }
-            }
-        }
-
-        // Limpar Cursor (incluindo workspaceStorage)
-        for path in cursorPaths {
-            let expandedPath = fileHelper.expandPath(path)
-            if fileHelper.fileExists(atPath: expandedPath) {
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                do {
-                    try fileHelper.removeItem(atPath: expandedPath)
-                    bytesRemoved += size
-                    filesRemoved += 1
-                    logger.log("Removido Cursor cache: \(fileHelper.formatBytes(size))", level: .debug)
-                } catch {
-                    logger.log("Falha ao remover Cursor cache: \(path)", level: .error)
-                }
-            }
-        }
-
-        // Limpar outros IDEs
-        for path in otherIDEPaths {
-            let expandedPath = fileHelper.expandPath(path)
-            if fileHelper.fileExists(atPath: expandedPath) {
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                do {
-                    try fileHelper.removeItem(atPath: expandedPath)
-                    bytesRemoved += size
-                    filesRemoved += 1
-                } catch {
-                    // Ignorar erros
-                }
+        // Caches, na Lixeira: é o que a Revisão promete para esta categoria.
+        for path in getJetBrainsPaths() + (vscodePaths + cursorPaths + otherIDEPaths).map(fileHelper.expandPath)
+            where fileHelper.fileExists(atPath: path) {
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: path)
+            if trashOrRemove(path) {
+                bytesRemoved += size
+                filesRemoved += 1
+            } else {
+                errors.append(String(localized: "Failed to clean \((path as NSString).lastPathComponent)"))
             }
         }
 

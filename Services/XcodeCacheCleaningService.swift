@@ -7,7 +7,7 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
     /// `Archives` — os dSYMs das versões publicadas, sem eles não dá para ler
     /// crash reports; quem apaga é o Organizer do Xcode — e
     /// `~/Library/org.swift.swiftpm`, que é configuração e confiança de pacotes
-    /// do SwiftPM, não cache.
+    /// do SwiftPM, não cache. Os simuladores são da categoria iOS Simulators.
     static let xcodePaths = [
         // DerivedData - arquivos de build temporários
         "~/Library/Developer/Xcode/DerivedData",
@@ -47,10 +47,19 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
         "~/Library/Developer/Xcode/DocumentationCache"
     ]
 
+    private let activity: @Sendable () -> Activity
+
+    init(activity: @escaping @Sendable () -> Activity = Activity.current) {
+        self.activity = activity
+    }
+
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
         var totalSize: Int64 = 0
         var pathSizes: [String: Int64] = [:]
         var items: [String] = []
+        var kept: [String] = []
+        var keptSize: Int64 = 0
+        let activity = activity()
 
         logger.log("Iniciando escaneamento do ambiente de desenvolvimento Xcode", level: .info)
         progress?(String(localized: "Checking Xcode paths…"))
@@ -59,6 +68,14 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
             let expandedPath = fileHelper.expandPath(path)
             if fileHelper.fileExists(atPath: expandedPath) {
                 let readablePath = getReadableName(for: path)
+                if let user = Self.user(of: expandedPath, activity: activity) {
+                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
+                    if size > 0 {
+                        keptSize += size
+                        kept.append(String(localized: "\(readablePath) (\(fileHelper.formatBytes(size))) — in use by \(user)"))
+                    }
+                    continue
+                }
                 progress?(String(localized: "Scanning \(readablePath)…"))
 
                 let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
@@ -71,26 +88,30 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
             }
         }
 
-        // Verificar Simuladores antigos/não utilizados
-        let simulatorInfo = await scanOldSimulators()
-        if simulatorInfo.size > 0 {
-            totalSize += simulatorInfo.size
-            pathSizes.merge(simulatorInfo.pathSizes, uniquingKeysWith: max)
-            items.append(simulatorInfo.description)
-        }
-
         logger.log(
             "Escaneamento concluído: \(fileHelper.formatBytes(totalSize)) em \(items.count) categorias",
             level: .info
         )
 
-        return ScanResult(
+        var result = ScanResult(
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
             items: items,
             pathSizes: pathSizes
         )
+        result.keptSize = keptSize
+        result.keptItems = kept
+        return result
+    }
+
+    /// Quem usa a pasta agora. Com um `xcodebuild` rodando, o DerivedData inteiro
+    /// fica: apagá-lo no meio derruba o build ou os testes.
+    static func user(of path: String, activity: Activity) -> String? {
+        if path.hasSuffix("/DerivedData"), activity.processes?.contains(where: { $0.name == "xcodebuild" }) != false {
+            return "xcodebuild"
+        }
+        return activity.user(of: path)
     }
 
     /// Mapear caminhos para nomes mais legíveis
@@ -123,51 +144,6 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
         }
     }
 
-    /// Verificar simuladores antigos que não são mais necessários
-    private func scanOldSimulators() async -> (size: Int64, description: String, pathSizes: [String: Int64]) {
-        let simPath = fileHelper.expandPath("~/Library/Developer/CoreSimulator/Devices")
-        guard fileHelper.fileExists(atPath: simPath) else {
-            return (0, "", [:])
-        }
-
-        var oldSimsSize: Int64 = 0
-        var pathSizes: [String: Int64] = [:]
-        var oldSimsCount = 0
-        let contents = fileHelper.contentsOfDirectory(atPath: simPath)
-
-        for device in contents {
-            let devicePath = (simPath as NSString).appendingPathComponent(device)
-            let plistPath = (devicePath as NSString).appendingPathComponent("device.plist")
-
-            if fileHelper.fileExists(atPath: plistPath) {
-                // Verificar se o simulador não foi usado recentemente
-                if let attrs = try? FileManager.default.attributesOfItem(atPath: devicePath),
-                   let modDate = attrs[.modificationDate] as? Date
-                {
-                    let daysSinceModified = Calendar.current.dateComponents([.day], from: modDate, to: Date()).day ?? 0
-
-                    // Considerar simuladores não usados há mais de 90 dias como "antigos"
-                    if daysSinceModified > 90 {
-                        let size = await fileHelper.sizeOfDirectoryAsync(atPath: devicePath)
-                        oldSimsSize += size
-                        pathSizes[devicePath] = size
-                        oldSimsCount += 1
-                    }
-                }
-            }
-        }
-
-        if oldSimsCount > 0 {
-            return (
-                oldSimsSize,
-                "Simuladores antigos (\(oldSimsCount) dispositivos): \(fileHelper.formatBytes(oldSimsSize))",
-                pathSizes
-            )
-        }
-
-        return (0, "", [:])
-    }
-
     func clean() async -> CleaningResult {
         let startTime = Date()
         var bytesRemoved: Int64 = 0
@@ -179,7 +155,7 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
         // 1. Limpar caches e derived data
         for path in Self.xcodePaths {
             let expandedPath = fileHelper.expandPath(path)
-            if fileHelper.fileExists(atPath: expandedPath) {
+            if fileHelper.fileExists(atPath: expandedPath), Self.user(of: expandedPath, activity: activity()) == nil {
                 let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
                 let readableName = getReadableName(for: path)
 
@@ -204,12 +180,6 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
             }
         }
 
-        // 2. Limpar simuladores antigos
-        let simResult = await cleanOldSimulators()
-        bytesRemoved += simResult.bytesRemoved
-        filesRemoved += simResult.filesRemoved
-        errors.append(contentsOf: simResult.errors)
-
         // Os `.build` dos pacotes SwiftPM são do Project Builds: lá só saem os
         // produtos (debug/release), nunca checkouts editados, e vão para o Lixo.
 
@@ -228,56 +198,5 @@ class XcodeCacheCleaningService: BaseCleaningService, CleaningService, @unchecke
             executionTime: executionTime,
             success: errors.count < filesRemoved / 2
         )
-    }
-
-    /// Limpar simuladores antigos (não usados há mais de 90 dias)
-    private func cleanOldSimulators() async -> (bytesRemoved: Int64, filesRemoved: Int, errors: [String]) {
-        let simPath = fileHelper.expandPath("~/Library/Developer/CoreSimulator/Devices")
-        guard fileHelper.fileExists(atPath: simPath) else {
-            return (0, 0, [])
-        }
-
-        var bytesRemoved: Int64 = 0
-        var filesRemoved = 0
-        var errors: [String] = []
-
-        logger.log("Verificando simuladores antigos...", level: .info)
-
-        let contents = fileHelper.contentsOfDirectory(atPath: simPath)
-
-        for device in contents {
-            let devicePath = (simPath as NSString).appendingPathComponent(device)
-            let plistPath = (devicePath as NSString).appendingPathComponent("device.plist")
-
-            if fileHelper.fileExists(atPath: plistPath) {
-                if let attrs = try? FileManager.default.attributesOfItem(atPath: devicePath),
-                   let modDate = attrs[.modificationDate] as? Date
-                {
-                    let daysSinceModified = Calendar.current.dateComponents([.day], from: modDate, to: Date()).day ?? 0
-
-                    // Remover simuladores não usados há mais de 90 dias
-                    if daysSinceModified > 90 {
-                        let size = await fileHelper.sizeOfDirectoryAsync(atPath: devicePath)
-                        do {
-                            try fileHelper.removeItem(atPath: devicePath)
-                            bytesRemoved += size
-                            filesRemoved += 1
-                            logger.log("Simulador antigo removido: \(device)", level: .debug)
-                        } catch {
-                            let errorMsg =
-                                String(localized: "Failed to remove simulator \(device): \(error.localizedDescription)")
-                            errors.append(errorMsg)
-                            logger.log(errorMsg, level: .error)
-                        }
-                    }
-                }
-            }
-        }
-
-        if filesRemoved > 0 {
-            logger.log("Removidos \(filesRemoved) simuladores antigos", level: .info)
-        }
-
-        return (bytesRemoved, filesRemoved, errors)
     }
 }

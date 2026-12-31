@@ -56,11 +56,15 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
     /// Se `true` (produção), remoções vão para a Lixeira (reversível). Testes usam
     /// `false` para apagar direto em diretório temporário sem poluir a Lixeira real.
     let useTrash: Bool
+    /// O que está aberto agora: o que um processo usa fica (`Activity`).
+    private let activity: @Sendable () -> Activity
 
-    init(category: CleaningCategory, targets: [CleanTarget], useTrash: Bool = true) {
+    init(category: CleaningCategory, targets: [CleanTarget], useTrash: Bool = true,
+         activity: @escaping @Sendable () -> Activity = Activity.current) {
         self.category = category
         self.targets = targets
         self.useTrash = useTrash
+        self.activity = activity
     }
 
     /// Alvos considerados agora: exclui os agressivos quando o modo está desligado
@@ -81,14 +85,17 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
         progress?(String(localized: "Scanning \(category.displayName)…"))
 
         let targets = activeTargets
-        let measured = await withTaskGroup(of: (Int, [String: Int64]).self) { group in
+        let activity = activity()
+        let measured = await withTaskGroup(of: (Int, [String: Int64], [String: Int64]).self) { group in
             for (index, target) in targets.enumerated() {
                 group.addTask {
                     let paths = self.expandedRoots(of: target).flatMap { self.removablePaths(for: target, expanded: $0) }
-                    return await (index, self.fileHelper.sizesOfDirectoriesAsync(atPaths: paths))
+                    let busy = Set(paths.filter { activity.user(of: $0) != nil })
+                    let sizes = await self.fileHelper.sizesOfDirectoriesAsync(atPaths: paths)
+                    return (index, sizes.filter { !busy.contains($0.key) }, sizes.filter { busy.contains($0.key) })
                 }
             }
-            var results: [(Int, [String: Int64])] = []
+            var results: [(Int, [String: Int64], [String: Int64])] = []
             for await result in group {
                 results.append(result)
             }
@@ -96,7 +103,9 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
         }
         var sizes: [String: Int64] = [:]
         var items: [String] = []
-        for (index, paths) in measured {
+        var kept: [String: Int64] = [:]
+        for (index, paths, busy) in measured {
+            kept.merge(busy, uniquingKeysWith: max)
             sizes.merge(paths, uniquingKeysWith: max)
             let size = ScanResult.uniquePathSize(paths)
             if size > 0 {
@@ -104,13 +113,15 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
             }
         }
         let totalSize = sizes.values.reduce(0, +)
-        return ScanResult(
+        var result = ScanResult(
             category: category,
             estimatedSize: totalSize,
             itemCount: items.count,
             items: items,
             pathSizes: sizes
         )
+        result.keepInUse(kept, activity: activity)
+        return result
     }
 
     // MARK: - Clean
@@ -126,6 +137,8 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
         for target in activeTargets {
             for itemPath in expandedRoots(of: target).flatMap({ removablePaths(for: target, expanded: $0) }) {
                 let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
+                // Conferido na hora: algo pode ter aberto depois do scan.
+                guard activity().user(of: itemPath) == nil else { continue }
 
                 // Preferimos a Lixeira (reversível); só apagamos de vez se a Lixeira falhar.
                 if useTrash, fileHelper.trashItem(atPath: itemPath) {

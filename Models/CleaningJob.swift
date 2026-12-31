@@ -266,6 +266,10 @@ struct CleaningJob: Codable, Equatable, Identifiable, Sendable {
             if Self.protectedSubtrees.contains(where: { relative == $0 || relative.hasPrefix($0 + "/") }) {
                 return .protected(display)
             }
+            // `~/Library/*` não cita Mail nem Keychains, mas chega neles.
+            if relative.contains("*"), Self.protectedSubtrees.contains(where: { Self.pattern(components, reaches: $0) }) {
+                return .protected(display)
+            }
             if Self.broadFolders.contains(relative), location.select != .files || location.match.isEmpty {
                 return .tooBroad(display)
             }
@@ -275,6 +279,11 @@ struct CleaningJob: Codable, Equatable, Identifiable, Sendable {
             }
         }
         return nil
+    }
+
+    /// O caminho com curinga pode apontar para `folder`, algo dentro dela ou acima?
+    static func pattern(_ components: [String], reaches folder: String) -> Bool {
+        zip(components, folder.split(separator: "/").map(String.init)).allSatisfy { fnmatch($0, $1, 0) == 0 }
     }
 
     static func expand(_ path: String, home: String = NSHomeDirectory()) -> String {

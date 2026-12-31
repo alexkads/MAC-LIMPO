@@ -6,7 +6,7 @@ final class CleaningCategoryTests: XCTestCase {
     /// apagava de vez o que tinha acabado de chegar.
     func testCleanAllLeavesTheTrashAlone() {
         let excluded = CleaningCategory.allCases.filter { !$0.includedInCleanAll }
-        XCTAssertEqual(excluded, [.androidEmulators, .trash])
+        XCTAssertEqual(excluded, [.iosSimulators, .androidEmulators, .trash])
     }
 
     /// Toda categoria tem serviço — senão o card e o Clean All a pulariam em silêncio.
@@ -32,6 +32,7 @@ final class CleaningCategoryTests: XCTestCase {
 
     func testEmulatorConfirmationSaysAccountsAndDataAreLost() {
         XCTAssertTrue(message([.androidEmulators]).contains("accounts and data"))
+        XCTAssertTrue(message([.iosSimulators]).contains("accounts and data"))
         XCTAssertFalse(message([.androidSDK, .gradleCache]).contains("accounts and data"))
     }
 

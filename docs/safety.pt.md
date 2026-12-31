@@ -21,11 +21,16 @@ O MAC-LIMPO remove **caches, saídas de compilação, logs e arquivos temporári
 
 ## O que ele nunca faz
 
-- Apagar **volumes de dados** do Docker (bancos, uploads). Ele remove imagens sem uso, build cache, contêineres
-  parados e só os volumes sem uso cujo nome indica um cache reconstruível (por exemplo `cargo-target`,
+- Apagar **volumes de dados** do Docker (bancos, uploads). Ele remove imagens sem uso, build cache
+  e só os volumes sem uso cujo nome indica um cache reconstruível (por exemplo `cargo-target`,
   `node-modules`, `next-cache`).
 - Remover as toolchains que você usa: ficam a padrão do rustup, as de `rustup override` e as de canal
   (stable/beta/nightly), o alias `default` do nvm e o Node mais novo de cada versão principal.
+- Zerar um **simulador do iOS** por conta própria, pelo mesmo motivo dos emuladores do Android: você marca um a um.
+- Limpar o Docker de outra máquina, ou remover um **contêiner parado** — o banco pode morar dentro dele —, a menos que
+  você ligue a limpeza total do Docker. Volumes anônimos sem uso, que o próprio Docker trata como descartáveis, saem.
+- Levar o que um app aberto ou um processo rodando está usando.
+- Remover o armazenamento, os ajustes, o login, o histórico ou o estado do iCloud de um app. Só saem pastas de cache.
 - Remover um **emulador do Android** por conta própria: eles guardam contas e dados, então ficam fora do *Clean All*, dos
   Atalhos e dos agentes de IA. Você marca um a um, eles só vão para a Lixeira, e um emulador ligado não pode ser
   escolhido. As imagens de sistema usadas por um emulador e os NDKs que um projeto pede também ficam.

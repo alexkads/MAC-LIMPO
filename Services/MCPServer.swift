@@ -12,7 +12,8 @@ import Foundation
 /// - `scan`, `dev_environment` e `project_artifacts` só leem.
 /// - `clean` exige as categorias pelo nome — não há "limpar tudo" — e recusa a
 ///   Lixeira (esvaziá-la apagaria de vez o que as outras acabaram de mandar).
-///   Também recusa as de escolha um a um (emuladores do Android).
+///   Também recusa as de escolha um a um (emuladores, simuladores) e "Your
+///   Jobs" inteira: cada job tem a sua permissão (`job_run`).
 ///   A limpeza total do Docker não vale aqui: as opções do processo começam
 ///   desligadas e nada neste modo as liga.
 /// - `clean_project` só move para o Lixo pastas provadas pelo manifesto do
@@ -231,7 +232,7 @@ struct MCPServer {
                 "description": """
                 Cleans the named categories (required; there is no clean-all). Items go to the Trash unless the category's \
                 removal is permanent (Docker prune, cargo clean, Xcode DerivedData…). The Trash itself can't be emptied here, and \
-                categories with requires_user_choice (Android emulators) are refused and left out of totals. \
+                categories with requires_user_choice (Android emulators, iOS simulators) are refused and left out of totals. \
                 Ask the user before calling.
                 """,
                 "inputSchema": [
@@ -410,6 +411,9 @@ struct MCPServer {
                 throw ToolError(
                     message: "Emptying the Trash deletes for good and isn't available to agents. The user can empty it in Finder or in MAC-LIMPO."
                 )
+            }
+            if categories.contains(.customJobs) {
+                throw ToolError(message: "Run jobs one by one with job_run: each job has its own permission for agents.")
             }
             if let category = categories.first(where: \.requiresItemChoice) {
                 throw ToolError(

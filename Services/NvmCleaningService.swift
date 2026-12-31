@@ -20,7 +20,9 @@ final class NvmCleaningService: BaseCleaningService, CleaningService, @unchecked
     /// Versões que podem sair agora, em todos os gerenciadores.
     static func obsoleteVersionTargets(_ managers: NodeVersionManagers) -> [CleanTarget] {
         managers.installations().flatMap { installation in
-            NodeVersionManagers.obsoleteVersions(installation).map { version in
+            NodeVersionManagers.obsoleteVersions(installation).filter {
+                NodeVersionManagers.globalPackages($0).isEmpty
+            }.map { version in
                 CleanTarget(version.path,
                             label: String(localized: "Node \(version.name) (old, \(version.manager.rawValue))"))
             }
@@ -32,7 +34,21 @@ final class NvmCleaningService: BaseCleaningService, CleaningService, @unchecked
     }
 
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
-        await pathService().scan(progress: progress)
+        var result = await pathService().scan(progress: progress)
+        // Pacotes globais não voltam com o `install` do gerenciador: a versão fica.
+        let kept = managers().installations().flatMap(NodeVersionManagers.obsoleteVersions)
+            .map { (version: $0, packages: NodeVersionManagers.globalPackages($0)) }
+            .filter { !$0.packages.isEmpty }
+        let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: kept.map(\.version.path))
+        for (version, packages) in kept {
+            let size = sizes[version.path] ?? 0
+            let names = packages.prefix(4).joined(separator: ", ")
+            result.keptSize += size
+            result.keptItems.append(String(
+                localized: "Node \(version.name) (\(fileHelper.formatBytes(size))) — has global packages: \(names)"
+            ))
+        }
+        return result
     }
 
     func clean() async -> CleaningResult {

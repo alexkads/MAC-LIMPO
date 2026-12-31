@@ -31,7 +31,7 @@ struct CleaningResult {
 
 /// Um item que a pessoa marca um a um (um emulador do Android).
 struct CleaningChoice: Identifiable, Equatable, Sendable {
-    /// Caminho do item.
+    /// Caminho do item, ou outro identificador do serviço ("runtime:…").
     let id: String
     let name: String
     let detail: String
@@ -58,6 +58,16 @@ struct ScanResult {
     /// Os itens a escolher, nas categorias com `requiresItemChoice`.
     var choices: [CleaningChoice] = []
 
+    /// Guarda `paths` (caminho → tamanho) como em uso, com o nome de quem usa.
+    mutating func keepInUse(_ paths: [String: Int64], activity: Activity) {
+        for (path, size) in paths.sorted(by: { $0.value > $1.value }) where size > 0 {
+            let name = (path as NSString).abbreviatingWithTildeInPath
+            let text = ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+            keptSize += size
+            keptItems.append(String(localized: "\(name) (\(text)) — in use by \(activity.user(of: path) ?? "?")"))
+        }
+    }
+
     /// O resultado só com as escolhas de `ids` que podem sair.
     func limited(to ids: Set<String>) -> ScanResult {
         let chosen = choices.filter { ids.contains($0.id) && $0.blockedReason == nil }
@@ -66,7 +76,7 @@ struct ScanResult {
             estimatedSize: chosen.reduce(0) { $0 + $1.size },
             itemCount: chosen.count,
             items: chosen.map(\.name),
-            pathSizes: Dictionary(chosen.map { ($0.id, $0.size) }, uniquingKeysWith: max)
+            pathSizes: Dictionary(chosen.filter { $0.id.hasPrefix("/") }.map { ($0.id, $0.size) }, uniquingKeysWith: max)
         )
     }
 
