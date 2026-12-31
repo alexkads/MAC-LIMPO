@@ -1,26 +1,26 @@
 {
-  "version": "1.3.40",
-  "date": "2026-12-17",
-  "important": false,
-  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.40",
+  "version": "1.3.41",
+  "date": "2026-12-30",
+  "important": true,
+  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.41",
   "notes": {
     "en": {
-      "title": "Faster first scan on every core, Metal bars and real Shortcuts",
+      "title": "Clean All no longer deletes your Android emulators",
       "changes": [
-        "The first scan starts when the app opens and is much faster: folder sizes are read in-app on several threads instead of one du per folder.",
-        "Disk and progress bars drawn on the GPU with Metal, without freezing the interface.",
-        "Shortcuts, Spotlight and Siri actions now show up in the system, with a notification when a cleanup finishes."
+        "Android emulators have their own category: you pick them one by one, they only go to the Trash, and Clean All, Shortcuts and AI agents never remove them.",
+        "Android SDK now removes only system images no emulator uses and old NDKs no project asks for, and shows who uses the rest.",
+        "Gradle Cache is a category of its own and is left alone while Gradle is running."
       ],
-      "why": "The first scan kept the popover waiting and used only a few cores."
+      "why": "Cleaning Android SDK, or using Clean All, permanently deleted every emulator with its apps, accounts and data."
     },
     "pt-BR": {
-      "title": "Primeira verificação mais rápida em todos os núcleos, barras em Metal e Atalhos de verdade",
+      "title": "O Limpar Tudo não apaga mais os seus emuladores do Android",
       "changes": [
-        "A primeira verificação começa quando o app abre e ficou bem mais rápida: o tamanho das pastas é lido no próprio app, em várias threads, em vez de um du por pasta.",
-        "Barras do disco e do progresso desenhadas na GPU com Metal, sem travar a interface.",
-        "As ações de Atalhos, Spotlight e Siri passam a aparecer no sistema, e sai uma notificação quando a limpeza termina."
+        "Os emuladores do Android têm categoria própria: você escolhe um a um, eles só vão para o Lixo, e o Limpar Tudo, os Atalhos e os agentes de IA nunca os removem.",
+        "O Android SDK agora só remove imagens de sistema que nenhum emulador usa e NDKs antigos que nenhum projeto pede, e mostra quem usa o resto.",
+        "O Cache do Gradle virou uma categoria própria e não é tocado enquanto o Gradle está rodando."
       ],
-      "why": "A primeira verificação deixava o popover esperando e usava poucos núcleos."
+      "why": "Limpar o Android SDK, ou usar o Limpar Tudo, apagava de vez todos os emuladores, com apps, contas e dados."
     }
   }
 }
