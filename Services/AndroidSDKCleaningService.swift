@@ -12,13 +12,13 @@ final class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @un
 
     private let fixedEnvironment: AndroidEnvironment?
     private let fixedRoots: [String]?
-    private let commands: @Sendable () -> [String]?
+    private let processes: @Sendable () -> [RunningProcess]?
 
     init(environment: AndroidEnvironment? = nil, projectRoots: [String]? = nil,
-         commands: @escaping @Sendable () -> [String]? = RunningProcesses.commands) {
+         processes: @escaping @Sendable () -> [RunningProcess]? = RunningProcess.all) {
         fixedEnvironment = environment
         fixedRoots = projectRoots
-        self.commands = commands
+        self.processes = processes
     }
 
     /// Uma imagem ou NDK e, se fica, por quê.
@@ -44,12 +44,14 @@ final class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @un
         // Sem saber o que cada emulador usa, nenhuma imagem sai: pasta ilegível,
         // `config.ini` quebrado ou um emulador ligado que não está nas pastas conhecidas.
         var unknown: String?
-        if let devices {
+        if !environment.shellWasRead {
+            unknown = Self.shellNotRead
+        } else if let devices {
             if let broken = devices.first(where: \.systemImages.isEmpty) {
                 unknown = String(localized: "can't tell what \(broken.displayName) uses")
             } else {
                 let known = Set(devices.map { $0.name.lowercased() })
-                let running = commands().map(AndroidVirtualDevice.runningNames)
+                let running = processes().map(AndroidVirtualDevice.runningNames)
                 if running.map({ !$0.isSubset(of: known) }) ?? true {
                     unknown = String(localized: "an emulator from another folder may use it")
                 }
@@ -101,13 +103,37 @@ final class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @un
         let old = Self.oldNdkVersions(atPath: folder)
         // Sem NDK antigo não há por que percorrer os projetos.
         guard !old.isEmpty else { return [] }
-        let users = Self.ndkUsers(of: old, roots: fixedRoots ?? ProjectRoots.current())
+        var (users, unreadable) = Self.ndkUsers(of: old, roots: fixedRoots ?? ProjectRoots.current())
+        for (name, text) in environment.ndkReferences {
+            for version in Self.versions(old, namedIn: text) { users[version, default: []].insert(name) }
+        }
+        // Sem ver tudo, não dá para afirmar que ninguém usa.
+        let unknown: String? = if !environment.shellWasRead {
+            Self.shellNotRead
+        } else if let folder = unreadable.min() {
+            String(localized: "can't read \((folder as NSString).abbreviatingWithTildeInPath) to see who uses it")
+        } else {
+            nil
+        }
         return old.map { version in
             Item(
                 label: "NDK \(version)",
                 path: (folder as NSString).appendingPathComponent(version),
-                keep: users[version].map { Self.usedBy($0.sorted()) }
+                keep: users[version].map { Self.usedBy($0.sorted()) } ?? unknown
             )
+        }
+    }
+
+    private static var shellNotRead: String {
+        String(localized: "your shell didn't answer, so custom folders are unknown")
+    }
+
+    /// As versões citadas em `text`: o número inteiro ou a pasta `ndk/27.*`, que
+    /// scripts usam para pegar qualquer revisão de uma versão.
+    static func versions(_ versions: [String], namedIn text: String) -> [String] {
+        let folders = text.matches(of: /ndk\/([0-9][0-9.]*)/).map { String($0.1) }
+        return versions.filter { version in
+            text.contains(version) || folders.contains { (version + ".").hasPrefix($0.hasSuffix(".") ? $0 : $0 + ".") }
         }
     }
 
@@ -131,19 +157,25 @@ final class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @un
 
     /// Pastas que não guardam a configuração de um projeto.
     private static let skippedFolders: Set<String> = ["node_modules", "build", "Pods", "target", "dist", "DerivedData"]
+    private static let buildFiles: Set<String> = [
+        "gradle.properties", "local.properties", "Makefile", "makefile", "justfile", "Justfile", ".envrc"
+    ]
     /// Pastas ocultas onde ferramentas guardam worktrees.
     private static let worktreeHolders: Set<String> = [".claude", ".codex", ".cursor", ".worktrees"]
 
     /// Quais projetos de `roots` pedem cada versão. Procura o número da versão, e
     /// não só `ndkVersion = "…"`: ele também mora no catálogo de versões, no
-    /// `gradle.properties`, no `buildSrc` e, em projeto Flutter ou React Native,
-    /// dentro do próprio framework.
-    static func ndkUsers(of versions: [String], roots: [String]) -> [String: Set<String>] {
+    /// `gradle.properties`, no `buildSrc`, em script de build (`cargo ndk`), no
+    /// `.cargo/config.toml` e, em projeto Flutter ou React Native, dentro do
+    /// próprio framework. `unreadable` são as pastas que não deu para abrir.
+    static func ndkUsers(of versions: [String], roots: [String])
+        -> (users: [String: Set<String>], unreadable: Set<String>) {
+        let unreadable = Mutex<Set<String>>([])
         let users = Mutex<[String: Set<String>]>([:])
         let flutterProjects = Mutex<Set<String>>([])
         let flutterSDKs = Mutex<Set<String>>([])
 
-        @Sendable func matches(_ text: String) -> [String] { versions.filter(text.contains) }
+        @Sendable func matches(_ text: String) -> [String] { Self.versions(versions, namedIn: text) }
         @Sendable func record(_ found: [String], _ project: String) {
             guard !found.isEmpty else { return }
             users.withLock { users in found.forEach { users[$0, default: []].insert(project) } }
@@ -151,7 +183,10 @@ final class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @un
 
         for root in roots {
             ParallelTreeWalker.walk(root) { directory, entries in
-                for entry in entries where entry.kind == .file && isGradleSource(entry.name, in: directory) {
+                if entries.isEmpty, isUnreadable(directory, isRoot: directory == root) {
+                    unreadable.withLock { _ = $0.insert(directory) }
+                }
+                for entry in entries where entry.kind == .file && isBuildSource(entry.name, in: directory) {
                     let path = (directory as NSString).appendingPathComponent(entry.name)
                     guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
                     record(matches(text), projectName(of: directory, root: root))
@@ -161,6 +196,12 @@ final class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @un
                     if entry.name == "local.properties",
                        let sdk = AndroidVirtualDevice.properties(atPath: path)["flutter.sdk"] {
                         flutterSDKs.withLock { _ = $0.insert(sdk) }
+                    }
+                }
+                if entries.contains(where: { $0.name == ".cargo" && $0.kind == .directory }) {
+                    let config = (directory as NSString).appendingPathComponent(".cargo/config.toml")
+                    if let text = try? String(contentsOfFile: config, encoding: .utf8) {
+                        record(matches(text), projectName(of: directory, root: root))
                     }
                 }
                 // Modelos do React Native e do Expo leem a versão daqui.
@@ -193,12 +234,25 @@ final class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @un
                 }
             }
         }
-        return users.withLock { $0 }
+        return (users.withLock { $0 }, unreadable.withLock { $0 })
     }
 
-    private static func isGradleSource(_ name: String, in directory: String) -> Bool {
+    /// A pasta existe mas não abre? Dentro de um projeto só conta a recusa do
+    /// macOS (sem permissão para Documentos, por exemplo): pasta de outro dono,
+    /// como o volume de um contêiner, não guarda configuração.
+    private static func isUnreadable(_ folder: String, isRoot: Bool) -> Bool {
+        let descriptor = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard descriptor < 0 else {
+            close(descriptor)
+            return false
+        }
+        return errno == EPERM || (isRoot && errno == EACCES)
+    }
+
+    /// Arquivo que pode escolher um NDK.
+    private static func isBuildSource(_ name: String, in directory: String) -> Bool {
         if name.hasSuffix(".gradle") || name.hasSuffix(".gradle.kts") || name.hasSuffix(".versions.toml") { return true }
-        if name == "gradle.properties" || name == "local.properties" { return true }
+        if name.hasSuffix(".sh") || buildFiles.contains(name) { return true }
         return [".kt", ".java", ".groovy"].contains(where: name.hasSuffix)
             && ["/buildSrc/", "/build-logic/"].contains(where: (directory + "/").contains)
     }

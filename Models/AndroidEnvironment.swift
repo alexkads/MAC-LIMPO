@@ -13,6 +13,11 @@ struct AndroidEnvironment: Sendable {
     /// Pastas com `<nome>.ini` e `<nome>.avd`.
     let avdHomes: [String]
     let gradleHome: String
+    /// O shell de login foi lido? Se não, pode haver emulador ou NDK numa pasta
+    /// que só ele conhece: nada do SDK é dado como sem uso.
+    var shellWasRead = true
+    /// Onde, fora dos projetos, um NDK pode estar escolhido: nome e conteúdo.
+    var ndkReferences: [String: String] = [:]
 
     /// Lê as variáveis do Android e do Gradle do processo ou do shell de login
     /// (espera o shell na primeira vez: chame fora da MainActor). As pastas
@@ -27,12 +32,17 @@ struct AndroidEnvironment: Sendable {
         for name in ["ANDROID_USER_HOME", "ANDROID_EMULATOR_HOME"] {
             if let path = value(name) { avdHomes.append((path as NSString).appendingPathComponent("avd")) }
         }
+        var references: [String: String] = [:]
+        for name in ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "NDK_HOME"] { references[name] = value(name) }
+        references["~/.cargo/config.toml"] = try? String(contentsOfFile: inHome(".cargo/config.toml"), encoding: .utf8)
         var seen = Set<String>()
         return AndroidEnvironment(
             sdk: inHome("Library/Android/sdk"),
             userHome: inHome(".android"),
             avdHomes: avdHomes.filter { seen.insert(ProjectRoots.canonical($0)).inserted },
-            gradleHome: value("GRADLE_USER_HOME") ?? inHome(".gradle")
+            gradleHome: value("GRADLE_USER_HOME") ?? inHome(".gradle"),
+            shellWasRead: tools.loginShellWasRead,
+            ndkReferences: references
         )
     }
 }
@@ -136,19 +146,19 @@ struct AndroidVirtualDevice: Sendable, Equatable {
         return versions[apiLevel].map { "Android \($0)" } ?? "API \(apiLevel)"
     }
 
-    /// O emulador está ligado? `commands` nil (não deu para listar os
-    /// processos) conta como ligado.
-    func isRunning(commands: [String]?) -> Bool {
-        guard let commands else { return true }
-        return Self.runningNames(commands).contains(name.lowercased())
+    /// O emulador está ligado? `processes` nil (não deu para listar) conta como ligado.
+    func isRunning(processes: [RunningProcess]?) -> Bool {
+        guard let processes else { return true }
+        return Self.runningNames(processes).contains(name.lowercased())
             || Self.isLocked((path as NSString).appendingPathComponent("multiinstance.lock"))
     }
 
-    /// Nomes (minúsculos) dos emuladores nas linhas de comando: `-avd nome` ou `@nome`.
-    static func runningNames(_ commands: [String]) -> Set<String> {
+    /// Nomes (minúsculos) dos emuladores ligados: `-avd nome` ou `@nome`. Só conta
+    /// o processo do emulador: um script que cita `emulator -avd x` não é um.
+    static func runningNames(_ processes: [RunningProcess]) -> Set<String> {
         var names = Set<String>()
-        for command in commands where command.contains("qemu-system-") || command.contains("emulator") {
-            let words = command.split(separator: " ")
+        for process in processes where process.name.hasPrefix("qemu-system-") || process.name.hasPrefix("emulator") {
+            let words = process.arguments
             for (index, word) in words.enumerated() {
                 if word == "-avd", index + 1 < words.count {
                     names.insert(words[index + 1].lowercased())
@@ -176,12 +186,52 @@ struct AndroidVirtualDevice: Sendable, Equatable {
     }
 }
 
-/// Linhas de comando dos processos deste Mac.
-enum RunningProcesses {
-    /// Nil se o `ps` falhar: quem pergunta trata como "pode estar em uso".
-    @Sendable static func commands() -> [String]? {
-        let result = ShellExecutor.shared.run("/bin/ps", ["-axww", "-o", "command="], timeout: 15)
-        guard result.exitCode == 0, !result.output.isEmpty else { return nil }
-        return result.output.split(whereSeparator: \.isNewline).map(String.init)
+/// Um processo do usuário: o executável e os argumentos, separados como o kernel
+/// os guarda (a linha do `ps` mistura caminho com espaço, argumento e texto de script).
+struct RunningProcess: Sendable, Equatable {
+    let executable: String
+    let arguments: [String]
+
+    /// O nome do executável, sem a pasta.
+    var name: String { (executable as NSString).lastPathComponent }
+
+    /// Os processos que dá para ler (os do usuário). Nil se a lista falhar: quem
+    /// pergunta trata como "pode estar em uso".
+    @Sendable static func all() -> [RunningProcess]? {
+        let capacity = proc_listallpids(nil, 0)
+        guard capacity > 0 else { return nil }
+        // Folga: processos podem nascer entre as duas chamadas.
+        var pids = [pid_t](repeating: 0, count: Int(capacity) + 256)
+        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
+        guard count > 0 else { return nil }
+        return pids.prefix(Int(count)).compactMap(read)
+    }
+
+    static func read(pid: pid_t) -> RunningProcess? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return nil }
+        return parse(Array(buffer.prefix(size)))
+    }
+
+    /// `KERN_PROCARGS2`: argc (Int32), caminho do executável, zeros e os `argc`
+    /// argumentos, cada um terminado em zero (o ambiente vem depois e não interessa).
+    static func parse(_ bytes: [UInt8]) -> RunningProcess? {
+        guard bytes.count > 4 else { return nil }
+        let argc = bytes.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
+        var index = 4
+        func next() -> String {
+            let end = bytes[index...].firstIndex(of: 0) ?? bytes.endIndex
+            defer { index = min(end + 1, bytes.endIndex) }
+            return String(decoding: bytes[index ..< end], as: UTF8.self)
+        }
+        let executable = next()
+        guard !executable.isEmpty else { return nil }
+        while index < bytes.endIndex, bytes[index] == 0 { index += 1 }
+        var arguments: [String] = []
+        while arguments.count < Int(argc), index < bytes.endIndex { arguments.append(next()) }
+        return RunningProcess(executable: executable, arguments: arguments)
     }
 }

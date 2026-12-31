@@ -3456,12 +3456,12 @@
         }
       }
     },
-    "Kept on purpose · comes back on its own when it's free" : {
+    "Kept on purpose · open to see why" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Guardado de propósito · volta sozinho quando parar de ser usado"
+            "value" : "Guardado de propósito · abra para ver o motivo"
           }
         }
       }
@@ -6635,6 +6635,16 @@
         }
       }
     },
+    "can't read %@ to see who uses it" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "não dá para ler %@ e saber quem usa"
+          }
+        }
+      }
+    },
     "can't tell what %@ uses" : {
       "localizations" : {
         "pt-BR" : {
@@ -6917,6 +6927,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "yarn cache clean falhou: %@"
+          }
+        }
+      }
+    },
+    "your shell didn't answer, so custom folders are unknown" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "o seu shell não respondeu, e as pastas personalizadas ficaram desconhecidas"
           }
         }
       }

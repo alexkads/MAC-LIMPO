@@ -16,6 +16,8 @@ struct HomeScreen: View {
     /// `MACLIMPO_POPOVER_EXPAND=<rawValue>` abre uma linha, para os retratos.
     @State private var expanded = ProcessInfo.processInfo.environment["MACLIMPO_POPOVER_EXPAND"]
         .flatMap(CleaningCategory.init(rawValue:))
+    @State private var expandedKept = ProcessInfo.processInfo.environment["MACLIMPO_POPOVER_EXPAND"]
+        .flatMap(CleaningCategory.init(rawValue:))
     @State private var showsEmpty = false
     @State private var insight: String?
     @State private var isGeneratingInsight = false
@@ -364,30 +366,13 @@ struct HomeScreen: View {
             VStack(spacing: 0) {
                 ForEach(Array(inUse.enumerated()), id: \.element) { index, category in
                     if index > 0 { Divider().overlay(style.separator) }
-                    let result = viewModel.scanResults[category]
-                    let kept = result?.keptItems ?? []
-                    HStack(spacing: 11) {
-                        CategoryTile(category: category)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(highlighted(category.displayName, trimmedQuery, color: style.accent.opacity(0.3)))
-                                .font(.system(size: 13, weight: .semibold))
-                            // Um item só: o motivo cabe na linha. Mais de um, na dica.
-                            Text(kept.count == 1
-                                ? kept[0]
-                                : String(localized: "Kept on purpose · comes back on its own when it's free"))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(style.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 6)
-                        Text(Bytes.text(result?.keptSize ?? 0))
-                            .font(.system(size: 13)).monospacedDigit()
-                            .foregroundStyle(style.secondary)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .help(result?.helpText(description: category.description) ?? category.description)
-                    .accessibilityElement(children: .combine)
+                    KeptRow(
+                        category: category,
+                        result: viewModel.scanResults[category],
+                        query: trimmedQuery,
+                        isExpanded: expandedKept == category,
+                        toggle: { expandedKept = expandedKept == category ? nil : category }
+                    )
                 }
             }
             .popoverCard(style)
@@ -627,6 +612,71 @@ private struct CleanableRow: View {
         .help(choice.id)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Uma linha de "Em uso agora": quanto ficou e, aberta, cada item com o motivo.
+private struct KeptRow: View {
+    let category: CleaningCategory
+    let result: ScanResult?
+    let query: String
+    let isExpanded: Bool
+    let toggle: () -> Void
+    @Environment(\.popoverStyle) private var style
+    /// O que cabe sem empurrar o resto da tela para longe.
+    private static let limit = 12
+
+    var body: some View {
+        let kept = result?.keptItems ?? []
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: toggle) {
+                HStack(spacing: 11) {
+                    CategoryTile(category: category)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(highlighted(category.displayName, query, color: style.accent.opacity(0.3)))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Kept on purpose · open to see why")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(style.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 6)
+                    Text(Bytes.text(result?.keptSize ?? 0))
+                        .font(.system(size: 13)).monospacedDigit()
+                        .foregroundStyle(style.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(style.tertiary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(Array(kept.prefix(Self.limit).enumerated()), id: \.offset) { _, item in
+                        Text(item)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(style.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                    if kept.count > Self.limit {
+                        Text("and ^[\(kept.count - Self.limit) more](inflect: true)")
+                            .font(.system(size: 11.5)).foregroundStyle(style.tertiary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 53)
+                .padding(.trailing, 12)
+                .padding(.bottom, 12)
+            }
+        }
     }
 }
 

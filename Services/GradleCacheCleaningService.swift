@@ -16,13 +16,13 @@ final class GradleCacheCleaningService: BaseCleaningService, CleaningService, @u
     static let distributionsToKeep = 2
 
     private let fixedEnvironment: AndroidEnvironment?
-    private let commands: @Sendable () -> [String]?
+    private let processes: @Sendable () -> [RunningProcess]?
 
     /// Sem `environment`, resolve o deste Mac a cada scan.
     init(environment: AndroidEnvironment? = nil,
-         commands: @escaping @Sendable () -> [String]? = RunningProcesses.commands) {
+         processes: @escaping @Sendable () -> [RunningProcess]? = RunningProcess.all) {
         fixedEnvironment = environment
-        self.commands = commands
+        self.processes = processes
     }
 
     private func environment() -> AndroidEnvironment { fixedEnvironment ?? .current() }
@@ -61,12 +61,12 @@ final class GradleCacheCleaningService: BaseCleaningService, CleaningService, @u
     /// Há um processo do Gradle (cliente, daemon, worker ou o daemon do Kotlin,
     /// que roda de dentro do cache)? Só conta processo Java: um editor com um
     /// `build.gradle` aberto não segura nada.
-    static func isGradleRunning(commands: [String]?, gradleHome: String) -> Bool {
-        guard let commands else { return true }
-        return commands.contains { command in
-            guard command.contains("/bin/java ") || command.hasPrefix("java ") else { return false }
-            return command.contains("org.gradle.") || command.contains("gradle-wrapper.jar")
-                || command.contains(gradleHome + "/")
+    static func isGradleRunning(processes: [RunningProcess]?, gradleHome: String) -> Bool {
+        guard let processes else { return true }
+        return processes.contains { process in
+            process.name == "java" && process.arguments.contains {
+                $0.contains("org.gradle.") || $0.contains("gradle-wrapper.jar") || $0.contains(gradleHome + "/")
+            }
         }
     }
 
@@ -81,7 +81,7 @@ final class GradleCacheCleaningService: BaseCleaningService, CleaningService, @u
         let lines = measured.map { "\($0.label) (\(fileHelper.formatBytes($0.size)))" }
         let total = measured.reduce(Int64(0)) { $0 + $1.size }
 
-        guard !Self.isGradleRunning(commands: commands(), gradleHome: environment.gradleHome) else {
+        guard !Self.isGradleRunning(processes: processes(), gradleHome: environment.gradleHome) else {
             var result = ScanResult(category: category, estimatedSize: 0, itemCount: 0, items: [])
             result.keptSize = total
             result.keptItems = lines.map { String(localized: "\($0) — Gradle is running") }
@@ -106,7 +106,7 @@ final class GradleCacheCleaningService: BaseCleaningService, CleaningService, @u
         for target in targets(in: environment) {
             let size = await fileHelper.sizeOfDirectoryAsync(atPath: target.path)
             // Conferido a cada pasta: um build pode começar no meio da limpeza.
-            guard !Self.isGradleRunning(commands: commands(), gradleHome: environment.gradleHome) else {
+            guard !Self.isGradleRunning(processes: processes(), gradleHome: environment.gradleHome) else {
                 errors.append(String(localized: "Gradle is running: its cache was left alone."))
                 break
             }
