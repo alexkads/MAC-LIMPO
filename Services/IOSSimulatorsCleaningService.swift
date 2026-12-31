@@ -1,7 +1,24 @@
 import Foundation
 
-class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
+/// Simuladores e runtimes antigos, um a um (`requiresItemChoice`): dentro de um
+/// simulador há apps, contas e bancos que não voltam, e só a pessoa sabe qual
+/// usa. Antes o Limpar Tudo zerava todos os desligados. Simulador ligado não se
+/// toca; apagar um runtime não apaga os simuladores dele, que voltam a abrir
+/// quando ele for baixado de novo.
+final class IOSSimulatorsCleaningService: BaseCleaningService, ItemChoosingService, @unchecked Sendable {
     let category: CleaningCategory = .iosSimulators
+
+    typealias Output = (output: String, error: String, exitCode: Int32)
+    private let simctl: @Sendable ([String], TimeInterval) -> Output
+    private let devicesRoot: String
+
+    init(devicesRoot: String = "~/Library/Developer/CoreSimulator/Devices",
+         simctl: @escaping @Sendable ([String], TimeInterval) -> Output = { arguments, timeout in
+             ShellExecutor.shared.run("/usr/bin/xcrun", ["simctl"] + arguments, timeout: timeout)
+         }) {
+        self.devicesRoot = (devicesRoot as NSString).expandingTildeInPath
+        self.simctl = simctl
+    }
 
     /// Runtime de simulador instalado como disk image (simctl). Os runtimes
     /// vivem em /Library/Developer/CoreSimulator (Volumes/Cryptex) e um antigo
@@ -12,6 +29,9 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
         let version: String
         let sizeBytes: Int64
         let deletable: Bool
+        /// "iOS 26.5", do identificador: o mesmo nome que os simuladores usam. A
+        /// versão pode ter mais partes ("26.5.1").
+        let name: String
     }
 
     /// Um dispositivo de simulador, como `simctl list devices -j` o descreve.
@@ -24,13 +44,14 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
         let isAvailable: Bool
         /// Tamanho da pasta de dados (o que um `erase` zera), informado pelo próprio simctl.
         let dataSize: Int64
+        /// Última vez que ligou, se o simctl souber.
+        var lastBooted: Date?
 
         var isShutdown: Bool { state == "Shutdown" }
         var label: String { "\(name) (\(runtime))" }
     }
 
-    /// O que a limpeza faz com cada dispositivo. Scan e clean usam o mesmo plano,
-    /// para o total mostrado no card ser exatamente o que a limpeza tenta liberar.
+    /// O que dá para fazer com cada dispositivo.
     struct DevicePlan: Equatable {
         /// Runtime ausente: `simctl delete unavailable` remove o dispositivo inteiro.
         var delete: [SimulatorDevice] = []
@@ -39,8 +60,6 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
         /// Ligados (ou em transição): o `erase` recusa, e apagar mexeria num
         /// simulador em uso. Aparecem na lista, fora do total.
         var inUse: [SimulatorDevice] = []
-
-        var cleanableSize: Int64 { (delete + erase).reduce(0) { $0 + $1.dataSize } }
     }
 
     /// Runtime baixado pelo MobileAsset que o CoreSimulator não conhece mais
@@ -56,137 +75,143 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
 
     static let mobileAssetRoot = "/System/Library/AssetsV2"
 
-    func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
-        var totalSize: Int64 = 0
-        var items: [String] = []
+    private static let runtimePrefix = "runtime:"
 
+    /// O id de uma escolha: a pasta de dados do simulador.
+    private func id(of device: SimulatorDevice) -> String {
+        "\(devicesRoot)/\(device.udid)/data"
+    }
+
+    func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
+        progress?(String(localized: "Scanning \(category.displayName)…"))
         let plan = await devicePlan()
-        totalSize += plan.cleanableSize
-        let devicesRoot = fileHelper.expandPath("~/Library/Developer/CoreSimulator/Devices")
-        let pathSizes = Dictionary((plan.delete + plan.erase).map {
-            (devicesRoot + "/" + $0.udid + "/data", $0.dataSize)
-        }, uniquingKeysWith: max)
-        for device in plan.delete {
-            items.append("Unavailable \(device.label): \(fileHelper.formatBytes(device.dataSize))")
+        let runtimes = await runBlocking { self.obsoleteRuntimes() }
+        let orphans = await runBlocking { self.orphanRuntimeAssets() }
+
+        var choices = plan.erase.map { choice($0, detail: detail(of: $0)) }
+        choices += plan.delete.map {
+            choice($0, detail: String(localized: "\($0.runtime) isn't installed · deletes the simulator"))
         }
-        for device in plan.erase {
-            items.append("Erase \(device.label): \(fileHelper.formatBytes(device.dataSize))")
+        choices += plan.inUse.map {
+            choice($0, detail: detail(of: $0), blocked: String(localized: "Running now: shut it down first"))
         }
-        for device in plan.inUse {
-            items.append(
-                "\(device.label): \(fileHelper.formatBytes(device.dataSize)) — in use (\(device.state)), " +
-                    "shut it down to clean"
+        let devices = plan.erase + plan.inUse
+        choices += runtimes.map { runtime in
+            let name = runtime.name
+            let count = devices.filter { $0.runtime == name }.count
+            return CleaningChoice(
+                id: Self.runtimePrefix + runtime.identifier,
+                name: String(localized: "\(name) runtime"),
+                detail: count == 0
+                    ? String(localized: "Old version · no simulator with data uses it")
+                    : String(localized: "Old version · \(count) simulators only open after you download it again"),
+                size: runtime.sizeBytes, blockedReason: nil
             )
         }
+        choices.sort { $0.size > $1.size }
 
-        // Runtimes antigos (o mais novo de cada plataforma fica; remoção só no
-        // modo agressivo porque re-baixar um runtime custa vários GB)
-        let obsolete = await runBlocking { self.obsoleteRuntimes() }
-        if !obsolete.isEmpty {
-            let size = obsolete.reduce(Int64(0)) { $0 + $1.sizeBytes }
-            let names = obsolete.map { "\($0.platform) \($0.version)" }.joined(separator: ", ")
-            if CleaningOptions.shared.aggressiveMode {
-                totalSize += size
-                items.append("Old runtimes (\(names)): \(fileHelper.formatBytes(size))")
-            } else {
-                items.append("Old runtimes (\(names)): \(fileHelper.formatBytes(size)) (aggressive mode only)")
-            }
-        }
-
-        // Órfãos ficam fora do total: o app não consegue apagá-los (SIP).
-        let orphans = await runBlocking { self.orphanRuntimeAssets() }
-        if !orphans.isEmpty {
-            // Na Recuperação o volume de dados monta com o próprio nome — "Macintosh
-            // HD - Data" na instalação padrão, mas pode ser outro ("Data").
-            let volume = (try? URL(fileURLWithPath: "/System/Volumes/Data").resourceValues(forKeys: [.volumeNameKey]))?
-                .volumeName ?? "Macintosh HD - Data"
-            for orphan in orphans {
-                items.append("⚠ Orphaned runtime \(orphan.label): \(fileHelper.formatBytes(orphan.size)) " +
-                    "— Xcode no longer uses it; macOS protects it (SIP), so remove it from Recovery › Terminal:")
-                items.append("    rm -rf \"/Volumes/\(volume)\(orphan.path)\"")
-            }
-        }
-
-        return ScanResult(
+        let free = choices.filter { $0.blockedReason == nil }
+        let blocked = choices.filter { $0.blockedReason != nil }
+        var result = ScanResult(
             category: category,
-            estimatedSize: totalSize,
-            itemCount: items.count,
-            items: items,
-            pathSizes: pathSizes
+            estimatedSize: free.reduce(0) { $0 + $1.size },
+            itemCount: free.count,
+            items: free.map { "\($0.name) · \($0.detail) (\(fileHelper.formatBytes($0.size)))" }
+        )
+        result.choices = choices
+        result.keptSize = (blocked.map(\.size) + orphans.map(\.size)).reduce(0, +)
+        result.keptItems = blocked.map { "\($0.name) (\(fileHelper.formatBytes($0.size))) — \($0.blockedReason ?? "")" }
+            + orphans.map(orphanNote)
+        return result
+    }
+
+    private func choice(_ device: SimulatorDevice, detail: String, blocked: String? = nil) -> CleaningChoice {
+        CleaningChoice(id: id(of: device), name: device.name, detail: detail, size: device.dataSize, blockedReason: blocked)
+    }
+
+    /// "iOS 26.5 · apps: 3 · used yesterday": o que ajuda a decidir.
+    private func detail(of device: SimulatorDevice) -> String {
+        let data = id(of: device)
+        var parts = [device.runtime]
+        let apps = fileHelper.contentsOfDirectory(atPath: data + "/Containers/Bundle/Application")
+            .filter { !$0.hasPrefix(".") }.count
+        if apps > 0 { parts.append(String(localized: "apps: \(apps)")) }
+        if let date = device.lastBooted {
+            parts.append(String(localized: "used \(date.formatted(.relative(presentation: .named)))"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// O app não consegue apagar um runtime órfão (SIP): diz como fazer.
+    private func orphanNote(_ orphan: OrphanRuntimeAsset) -> String {
+        // Na Recuperação o volume de dados monta com o próprio nome — "Macintosh
+        // HD - Data" na instalação padrão, mas pode ser outro ("Data").
+        let volume = (try? URL(fileURLWithPath: "/System/Volumes/Data").resourceValues(forKeys: [.volumeNameKey]))?
+            .volumeName ?? "Macintosh HD - Data"
+        let command = "rm -rf \"/Volumes/\(volume)\(orphan.path)\""
+        return String(
+            localized: "Leftover \(orphan.label) (\(fileHelper.formatBytes(orphan.size))) — macOS protects it; in Recovery › Terminal: \(command)"
         )
     }
 
+    /// Sem escolha não sai nada.
     func clean() async -> CleaningResult {
+        CleaningResult(category: category, errors: [String(localized: "Choose which simulators to clean.")], success: false)
+    }
+
+    func clean(only ids: Set<String>) async -> CleaningResult {
+        guard !ids.isEmpty else { return await clean() }
         let startTime = Date()
         var bytesRemoved: Int64 = 0
         var filesRemoved = 0
         var errors: [String] = []
 
+        // Refeito na hora: um simulador pode ter sido ligado depois do scan.
         let plan = await devicePlan()
-
-        if !plan.delete.isEmpty {
-            let result = await runBlocking { self.shell.execute("xcrun simctl delete unavailable", timeout: 120) }
-            if result.exitCode != 0 {
-                errors.append(String(localized: "Failed to delete unavailable simulators: \(result.error)"))
-            }
+        let erased = plan.erase.filter { ids.contains(id(of: $0)) }
+        let deleted = plan.delete.filter { ids.contains(id(of: $0)) }
+        for device in plan.inUse where ids.contains(id(of: device)) {
+            errors.append(String(localized: "\(device.label) is running: shut it down first."))
         }
-
-        // Um a um, e só os desligados: o antigo `simctl erase all` falhava inteiro
-        // (CoreSimulator, código 405) se houvesse qualquer simulador ligado.
-        for device in plan.erase {
-            let udid = device.udid
-            let result = await runBlocking { self.shell.run("/usr/bin/xcrun", ["simctl", "erase", udid], timeout: 120) }
-            if result.exitCode != 0 {
-                errors.append(String(localized: "Failed to erase \(device.label): \(result.error)"))
+        for (command, devices) in [("erase", erased), ("delete", deleted)] {
+            for device in devices {
+                let result = await runBlocking { self.simctl([command, device.udid], 120) }
+                if result.exitCode != 0 {
+                    errors.append(String(localized: "Failed to clean \(device.label): \(result.error)"))
+                }
             }
-        }
-
-        for device in plan.inUse {
-            logger.log("Simulador em uso, ignorado: \(device.label) [\(device.state)]", level: .info)
         }
 
         // Liberado de verdade: tamanho antes menos o que sobrou, pelo próprio simctl.
         // Um dispositivo apagado some da lista e conta inteiro.
-        if !(plan.delete + plan.erase).isEmpty {
+        if !(erased + deleted).isEmpty {
             let after = await runBlocking { self.listDevices() }
             let remaining = Dictionary(after.map { ($0.udid, $0.dataSize) }, uniquingKeysWith: { first, _ in first })
-            for device in plan.delete + plan.erase {
+            for device in erased + deleted {
                 let freed = max(0, device.dataSize - (remaining[device.udid] ?? 0))
                 bytesRemoved += freed
                 if freed > 0 { filesRemoved += 1 }
             }
         }
 
-        // Remove runtimes antigos (só no modo agressivo). O simctl fala com o
-        // simdiskimaged, então não precisa de sudo para um usuário admin.
-        if CleaningOptions.shared.aggressiveMode {
-            for runtime in await runBlocking({ self.obsoleteRuntimes() }) {
-                let identifier = runtime.identifier
-                let deleteResult = await runBlocking {
-                    self.shell.run("/usr/bin/xcrun", ["simctl", "runtime", "delete", identifier], timeout: 120)
-                }
-                if deleteResult.exitCode == 0 {
-                    bytesRemoved += runtime.sizeBytes
-                    filesRemoved += 1
-                    logger.log(
-                        "Runtime removido: \(runtime.platform) \(runtime.version) " +
-                            "(\(fileHelper.formatBytes(runtime.sizeBytes)))",
-                        level: .info
-                    )
-                } else {
-                    errors.append(String(localized: "Failed to delete runtime \(runtime.platform) \(runtime.version)"))
-                }
+        // O simctl fala com o simdiskimaged: não precisa de sudo para um admin.
+        for runtime in await runBlocking({ self.obsoleteRuntimes() })
+            where ids.contains(Self.runtimePrefix + runtime.identifier) {
+            let result = await runBlocking { self.simctl(["runtime", "delete", runtime.identifier], 120) }
+            if result.exitCode == 0 {
+                bytesRemoved += runtime.sizeBytes
+                filesRemoved += 1
+            } else {
+                errors.append(String(localized: "Failed to delete runtime \(runtime.platform) \(runtime.version)"))
             }
         }
-
-        let executionTime = Date().timeIntervalSince(startTime)
 
         return CleaningResult(
             category: category,
             bytesRemoved: bytesRemoved,
             filesRemoved: filesRemoved,
             errors: errors,
-            executionTime: executionTime,
+            executionTime: Date().timeIntervalSince(startTime),
             success: errors.isEmpty
         )
     }
@@ -198,9 +223,18 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
     }
 
     private func listDevices() -> [SimulatorDevice] {
-        let result = shell.run("/usr/bin/xcrun", ["simctl", "list", "devices", "-j"], timeout: 30)
+        let result = simctl(["list", "devices", "-j"], 30)
         guard result.exitCode == 0 else { return [] }
         return Self.devices(fromJSON: result.output)
+    }
+
+    /// "com.apple.CoreSimulator.SimRuntime.iOS-26-5" → "iOS 26.5"
+    static func runtimeName(_ identifier: String) -> String {
+        let tail = identifier.components(separatedBy: ".").last ?? identifier
+        let parts = tail.components(separatedBy: "-")
+        // "iOS-27-2-iPhone19-4" é a imagem separada do iPhone Duo: também iOS 27.2.
+        let version = parts.dropFirst().prefix { Int($0) != nil }
+        return version.isEmpty ? tail : "\(parts[0]) \(version.joined(separator: "."))"
     }
 
     /// Interpreta `simctl list devices -j` (`{"devices": {runtimeId: [device]}}`).
@@ -212,12 +246,7 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
 
         var devices: [SimulatorDevice] = []
         for (runtimeId, entries) in byRuntime {
-            // "com.apple.CoreSimulator.SimRuntime.iOS-26-5" → "iOS 26.5"
-            let tail = runtimeId.components(separatedBy: ".").last ?? runtimeId
-            let parts = tail.components(separatedBy: "-")
-            let runtime = parts.count > 1
-                ? "\(parts[0]) \(parts.dropFirst().joined(separator: "."))"
-                : tail
+            let runtime = runtimeName(runtimeId)
             for entry in entries {
                 guard let udid = entry["udid"] as? String else { continue }
                 devices.append(SimulatorDevice(
@@ -226,7 +255,8 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
                     runtime: runtime,
                     state: entry["state"] as? String ?? "Unknown",
                     isAvailable: entry["isAvailable"] as? Bool ?? true,
-                    dataSize: (entry["dataPathSize"] as? NSNumber)?.int64Value ?? 0
+                    dataSize: (entry["dataPathSize"] as? NSNumber)?.int64Value ?? 0,
+                    lastBooted: (entry["lastBootedAt"] as? String).flatMap { try? Date($0, strategy: .iso8601) }
                 ))
             }
         }
@@ -255,7 +285,7 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
     /// `.asset` de runtime de simulador em AssetsV2 que nenhum runtime do
     /// `simctl runtime list` usa. Sem resposta do simctl, não aponta nada.
     private func orphanRuntimeAssets() -> [OrphanRuntimeAsset] {
-        let result = shell.run("/usr/bin/xcrun", ["simctl", "runtime", "list", "-j"], timeout: 30)
+        let result = simctl(["runtime", "list", "-j"], 30)
         guard result.exitCode == 0, let registered = Self.registeredImagePaths(fromJSON: result.output) else { return [] }
 
         let manager = FileManager.default
@@ -301,7 +331,7 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
     }
 
     private func obsoleteRuntimes() -> [SimulatorRuntime] {
-        let result = shell.execute("xcrun simctl runtime list -j", timeout: 30)
+        let result = simctl(["runtime", "list", "-j"], 30)
         guard result.exitCode == 0 else { return [] }
         return Self.obsoleteRuntimes(fromJSON: result.output)
     }
@@ -326,7 +356,8 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
                 platform: platform,
                 version: version,
                 sizeBytes: (info["sizeBytes"] as? NSNumber)?.int64Value ?? 0,
-                deletable: info["deletable"] as? Bool ?? true
+                deletable: info["deletable"] as? Bool ?? true,
+                name: runtimeId.isEmpty ? "\(platform) \(version)" : runtimeName(runtimeId)
             ))
         }
 
@@ -334,19 +365,18 @@ class IOSSimulatorsCleaningService: BaseCleaningService, CleaningService, @unche
         func numbers(_ version: String) -> [Int] {
             version.split(separator: ".").map { Int($0) ?? 0 }
         }
-        var newest: [String: SimulatorRuntime] = [:]
+        var newest: [String: [Int]] = [:]
         for runtime in runtimes {
-            if let current = newest[runtime.platform],
-               numbers(runtime.version).lexicographicallyPrecedes(numbers(current.version))
-            {
-                continue
-            }
-            newest[runtime.platform] = runtime
+            let version = numbers(runtime.version)
+            if let current = newest[runtime.platform], version.lexicographicallyPrecedes(current) { continue }
+            newest[runtime.platform] = version
         }
 
         return runtimes
             .filter(\.deletable)
-            .filter { newest[$0.platform]?.identifier != $0.identifier }
+            // Só versão menor é antiga: a mesma versão pode ter duas imagens (a do
+            // iPhone Duo é separada), e as duas estão em dia.
+            .filter { numbers($0.version).lexicographicallyPrecedes(newest[$0.platform] ?? []) }
             .sorted { $0.version < $1.version }
     }
 }

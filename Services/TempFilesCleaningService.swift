@@ -6,8 +6,7 @@ class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked
     /// O /tmp não entra aqui: tem regra própria (`staleTemporaryItems`). Nesta
     /// lista ele era esvaziado inteiro, anulando o filtro de idade.
     private let tempPaths = [
-        "~/Library/Caches/com.apple.bird", // iCloud
-        "~/Library/Caches/CloudKit",
+        // iCloud (com.apple.bird, CloudKit) não entra: guarda envios pendentes.
         "~/Library/Caches/com.apple.Safari/Webpage Previews"
     ]
 

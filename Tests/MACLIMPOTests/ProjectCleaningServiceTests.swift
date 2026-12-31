@@ -136,8 +136,8 @@ final class ProjectCleaningServiceTests: XCTestCase {
     }
 
     /// Com um processo dentro do projeto (daemon do Gradle, analisador do Dart),
-    /// os caches dele ficam.
-    func testIdleOnlyCachesWaitForTheProjectToStop() throws {
+    /// tudo dele fica: tirar o `node_modules` derruba um servidor aberto.
+    func testArtifactsWaitForTheProjectToStop() throws {
         try make("kmp/settings.gradle")
         try make("kmp/.gradle/a")
         try make("kmp/app/node_modules/x/i.js")
@@ -145,7 +145,7 @@ final class ProjectCleaningServiceTests: XCTestCase {
         let active: Set<String> = [root.appendingPathComponent("kmp").resolvingSymlinksInPath().path]
         let found = ProjectCleaningService.artifactFolders(under: root.path, activeProjectPaths: active)
             .map { URL(fileURLWithPath: $0).lastPathComponent }
-        XCTAssertEqual(found, ["node_modules"])
+        XCTAssertEqual(found, [])
     }
 
     func testLsofParsingIgnoresOwnProcessesAndOutsideFolders() {

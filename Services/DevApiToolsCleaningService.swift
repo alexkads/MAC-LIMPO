@@ -1,16 +1,16 @@
 import Foundation
 
 /// Limpa caches de clientes REST (Postman, Insomnia, Bruno, Hoppscotch, Paw).
-/// Pastas "Partitions" (cache do Electron) têm só o conteúdo removido.
+/// Das "Partitions" do Electron só saem as pastas de cache: o resto é o
+/// armazenamento do app (login, histórico, valores locais, coleções locais).
 final class DevApiToolsCleaningService: PathBasedCleaningService, @unchecked Sendable {
     init() {
         super.init(category: .devApiTools, targets: [
             // Postman
-            CleanTarget(
-                "~/Library/Application Support/Postman/Partitions",
-                label: "Postman Partitions",
-                strategy: .removeContents
-            ),
+            CleanTarget("~/Library/Application Support/Postman/Partitions/*/Cache", label: "Postman Cache"),
+            CleanTarget("~/Library/Application Support/Postman/Partitions/*/Code Cache", label: "Postman Code Cache"),
+            CleanTarget("~/Library/Application Support/Postman/Partitions/*/GPUCache", label: "Postman GPUCache"),
+            CleanTarget("~/Library/Application Support/Postman/Partitions/*/Service Worker/CacheStorage", label: "Postman Service Worker/CacheStorage"),
             CleanTarget("~/Library/Application Support/Postman/logs", label: "Postman logs"),
             CleanTarget("~/Library/Application Support/Postman/Code Cache", label: "Postman Code Cache"),
             CleanTarget("~/Library/Application Support/Postman/GPUCache", label: "Postman GPUCache"),
@@ -20,11 +20,10 @@ final class DevApiToolsCleaningService: PathBasedCleaningService, @unchecked Sen
             CleanTarget("~/Library/Application Support/Insomnia/Cache", label: "Insomnia Cache"),
             CleanTarget("~/Library/Application Support/Insomnia/Code Cache", label: "Insomnia Code Cache"),
             CleanTarget("~/Library/Application Support/Insomnia/GPUCache", label: "Insomnia GPUCache"),
-            CleanTarget(
-                "~/Library/Application Support/Insomnia/Partitions",
-                label: "Insomnia Partitions",
-                strategy: .removeContents
-            ),
+            CleanTarget("~/Library/Application Support/Insomnia/Partitions/*/Cache", label: "Insomnia Cache"),
+            CleanTarget("~/Library/Application Support/Insomnia/Partitions/*/Code Cache", label: "Insomnia Code Cache"),
+            CleanTarget("~/Library/Application Support/Insomnia/Partitions/*/GPUCache", label: "Insomnia GPUCache"),
+            CleanTarget("~/Library/Application Support/Insomnia/Partitions/*/Service Worker/CacheStorage", label: "Insomnia Service Worker/CacheStorage"),
             CleanTarget("~/Library/Caches/com.insomnia.app", label: "Insomnia cache"),
             // Bruno
             CleanTarget("~/Library/Application Support/Bruno/Cache", label: "Bruno Cache"),

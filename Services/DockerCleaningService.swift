@@ -14,6 +14,20 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         shell.execute("docker info", timeout: 15).exitCode == 0
     }
 
+    /// O endereço que o `docker` usa: `DOCKER_HOST` ou o do contexto atual.
+    private func endpoint() -> String? {
+        if let host = ToolPaths.shared.value("DOCKER_HOST") { return host }
+        let result = shell.execute("docker context inspect --format '{{.Endpoints.docker.Host}}'", timeout: 15)
+        guard result.exitCode == 0 else { return nil }
+        return result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Só um socket deste Mac. Com o contexto apontado para um servidor
+    /// (`ssh://`, `tcp://`), os prunes apagariam contêineres e volumes de lá.
+    static func isLocal(endpoint: String?) -> Bool {
+        endpoint?.hasPrefix("unix://") == true
+    }
+
     // MARK: - Parsing
 
     /// Converte um tamanho do `docker system df` em bytes. Aceita as unidades
@@ -262,6 +276,12 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         guard shell.checkCommandExists("docker") else {
             return offlineScan(items + ["Docker not installed"], size: estimatedSize)
         }
+        guard Self.isLocal(endpoint: endpoint()) else {
+            return offlineScan(
+                items + [String(localized: "Docker is set to another machine: nothing is measured or cleaned there")],
+                size: estimatedSize
+            )
+        }
         guard isDaemonRunning() else {
             return offlineScan(items + ["Docker not running"], size: estimatedSize)
         }
@@ -274,12 +294,12 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
 
         let reclaimable = reclaimableByType()
 
-        // Containers parados. `docker container prune` remove todos os que não
-        // estão de pé (created/exited/dead), não só os "exited".
+        // Contêineres parados ficam: um banco criado sem volume nomeado mora
+        // dentro deles (ou num volume anônimo que sairia junto).
+        var kept: [String] = []
         let stopped = await shell.executeAsync("docker ps -aq -f status=exited -f status=created -f status=dead | wc -l")
         if let count = Int(stopped.output.trimmingCharacters(in: .whitespacesAndNewlines)), count > 0 {
-            items.append("\(count) stopped containers")
-            estimatedSize += reclaimable["Containers"] ?? 0
+            kept.append(String(localized: "\(count) stopped containers — may hold data; Docker full cleanup removes them"))
         }
 
         // Imagens: dangling por padrão, todas as não usadas no modo agressivo.
@@ -365,11 +385,6 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
             }
         }
 
-        let networks = unusedNetworkCount()
-        if networks > 0 {
-            items.append("\(networks) unused networks")
-        }
-
         // Cache do Docker Scout (análise de vulnerabilidades, regenerável).
         let scout = await scoutCacheSize()
         if scout > 0 {
@@ -383,12 +398,15 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
             level: .info
         )
 
-        return ScanResult(
+        var result = ScanResult(
             category: category,
             estimatedSize: estimatedSize,
             itemCount: items.count,
             items: items
         )
+        result.keptItems = kept
+        result.keptSize = kept.isEmpty ? 0 : reclaimable["Containers"] ?? 0
+        return result
     }
 
     /// Limpeza total: tudo o que o Docker guarda entra na estimativa, e os
@@ -461,8 +479,8 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
                 startTime: startTime, bytesRemoved: stagedBytes, filesRemoved: filesRemoved, errors: errors
             )
         }
-        guard isDaemonRunning() else {
-            logger.log("Docker daemon não está rodando; nada a limpar.", level: .info)
+        guard Self.isLocal(endpoint: endpoint()), isDaemonRunning() else {
+            logger.log("Docker desligado ou em outra máquina; nada a limpar.", level: .info)
             return offlineResult(
                 startTime: startTime, bytesRemoved: stagedBytes, filesRemoved: filesRemoved, errors: errors
             )
@@ -483,12 +501,14 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
             }
         }
 
-        // 1. Containers parados (sem forçar os que estão de pé).
-        let containers = await shell.executeAsync("docker container prune -f", timeout: 60)
-        if containers.exitCode != 0 {
-            errors.append(String(localized: "Failed to clean containers: \(containers.error)"))
-        } else {
-            filesRemoved += containers.output.components(separatedBy: "\n").filter { $0.contains("deleted") }.count
+        // 1. Contêineres: só na limpeza total. Parado pode guardar um banco.
+        if fullCleanup {
+            let containers = await shell.executeAsync("docker container prune -f", timeout: 60)
+            if containers.exitCode != 0 {
+                errors.append(String(localized: "Failed to clean containers: \(containers.error)"))
+            } else {
+                filesRemoved += containers.output.components(separatedBy: "\n").filter { $0.contains("deleted") }.count
+            }
         }
 
         // 2. Imagens. No modo agressivo, TODAS as não usadas (-a); senão, só as
@@ -508,13 +528,16 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
             errors.append(String(localized: "Failed to clean build cache: \(buildCache.error)"))
         }
 
-        // 4. Redes sem container anexado. O compose recria a sua no próximo `up`.
-        let networks = await shell.executeAsync("docker network prune -f", timeout: 60)
-        if networks.exitCode != 0 {
-            errors.append(String(localized: "Failed to clean networks: \(networks.error)"))
-        } else {
-            filesRemoved += networks.output.components(separatedBy: "\n")
-                .filter { !$0.isEmpty && !$0.hasSuffix(":") }.count
+        // 4. Redes: só na limpeza total. Não ocupam espaço, e o compose não
+        //    recria a que foi criada à mão (`external: true`).
+        if fullCleanup {
+            let networks = await shell.executeAsync("docker network prune -f", timeout: 60)
+            if networks.exitCode != 0 {
+                errors.append(String(localized: "Failed to clean networks: \(networks.error)"))
+            } else {
+                filesRemoved += networks.output.components(separatedBy: "\n")
+                    .filter { !$0.isEmpty && !$0.hasSuffix(":") }.count
+            }
         }
 
         // 5. Volumes. Na limpeza total, todos (`-a` inclui os nomeados; sem ele o

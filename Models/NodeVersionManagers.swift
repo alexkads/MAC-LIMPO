@@ -182,6 +182,16 @@ struct NodeVersionManagers {
         return installation.versions.filter { !keep.contains($0.path) }.sorted { $0.name < $1.name }
     }
 
+    /// Pacotes globais instalados numa versão, fora os que vêm com o Node.
+    static func globalPackages(_ version: Installed) -> [String] {
+        let fm = FileManager.default
+        return ["lib/node_modules", "installation/lib/node_modules"].flatMap { relative -> [String] in
+            let folder = (version.path as NSString).appendingPathComponent(relative)
+            return ((try? fm.contentsOfDirectory(atPath: folder)) ?? [])
+                .filter { !$0.hasPrefix(".") && !["npm", "corepack"].contains($0) }
+        }.sorted()
+    }
+
     /// A versão `name` atende à padrão `defaultVersion` ("20", "v20.11", "20.11.1")?
     static func matches(_ name: String, _ defaultVersion: String?) -> Bool {
         guard let defaultVersion else { return false }

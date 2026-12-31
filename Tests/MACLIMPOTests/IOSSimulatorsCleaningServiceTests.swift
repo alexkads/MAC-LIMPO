@@ -40,7 +40,6 @@ final class IOSSimulatorsCleaningServiceTests: XCTestCase {
         let plan = Service.plan(for: Service.devices(fromJSON: json))
         XCTAssertEqual(plan.inUse.map(\.udid), ["BOOTED"])
         XCTAssertFalse(plan.erase.contains { $0.udid == "BOOTED" })
-        XCTAssertEqual(plan.cleanableSize, 1_500_000_000 + 800_000_000)
     }
 
     func testPlanSplitsUnavailableShutdownAndSkipsEmpty() {
@@ -56,13 +55,63 @@ final class IOSSimulatorsCleaningServiceTests: XCTestCase {
         ]}}
         """
         let plan = Service.plan(for: Service.devices(fromJSON: onlyBooted))
-        XCTAssertEqual(plan.cleanableSize, 0)
+        XCTAssertTrue(plan.erase.isEmpty && plan.delete.isEmpty)
         XCTAssertEqual(plan.inUse.count, 1)
     }
 
     func testInvalidJSONYieldsNoDevices() {
         XCTAssertTrue(Service.devices(fromJSON: "not json").isEmpty)
         XCTAssertTrue(Service.devices(fromJSON: "{}").isEmpty)
+    }
+
+    // MARK: - Escolha um a um
+
+    /// `simctl` de mentira: responde as listas e anota o que mandaram fazer.
+    private func service(_ calls: LockedValue<[[String]]>) -> Service {
+        let json = json
+        let runtimes = """
+        {"OLD": {"version": "17.0", "runtimeIdentifier": "com.apple.CoreSimulator.SimRuntime.iOS-17-0", "sizeBytes": 7000, "deletable": true},
+         "NEW": {"version": "26.5.1", "runtimeIdentifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-5", "sizeBytes": 9000, "deletable": true}}
+        """
+        return Service(devicesRoot: "/tmp/nao-existe") { arguments, _ in
+            switch arguments.prefix(2).joined(separator: " ") {
+            case "list devices": return (json, "", 0)
+            case "runtime list": return (runtimes, "", 0)
+            default:
+                calls.set(calls.get() + [arguments])
+                return ("", "", 0)
+            }
+        }
+    }
+
+    func testOnlyTheChosenSimulatorsAreTouched() async {
+        let calls = LockedValue<[[String]]>([])
+        let service = service(calls)
+        let scan = await service.scan(progress: nil)
+        XCTAssertEqual(Set(scan.choices.filter { $0.blockedReason == nil }.map(\.name)), ["iPhone 16", "iPhone 15", "iOS 17.0 runtime"])
+        XCTAssertEqual(scan.choices.filter { $0.blockedReason != nil }.map(\.name), ["iPhone 17 Pro Max"])
+
+        _ = await service.clean()
+        _ = await service.cleanOffPool(choices: [])
+        XCTAssertEqual(calls.get(), [], "Limpar Tudo, Atalhos e MCP não apagam simulador")
+
+        let booted = await service.clean(only: ["/tmp/nao-existe/BOOTED/data"])
+        XCTAssertFalse(booted.success)
+        XCTAssertEqual(calls.get(), [])
+
+        _ = await service.clean(only: ["/tmp/nao-existe/OFF/data"])
+        XCTAssertEqual(calls.get(), [["erase", "OFF"]])
+        _ = await service.clean(only: ["/tmp/nao-existe/GONE/data", "runtime:OLD"])
+        XCTAssertEqual(calls.get().dropFirst(), [["delete", "GONE"], ["runtime", "delete", "OLD"]])
+    }
+
+    /// Duas imagens da mesma versão (a do iPhone Duo é separada): nenhuma é antiga.
+    func testTwoImagesOfTheSameVersionAreBothCurrent() {
+        let json = """
+        {"A": {"version": "27.2", "runtimeIdentifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2"},
+         "B": {"version": "27.2", "runtimeIdentifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4"}}
+        """
+        XCTAssertTrue(Service.obsoleteRuntimes(fromJSON: json).isEmpty)
     }
 
     // MARK: - Runtimes órfãos (AssetsV2)

@@ -1,17 +1,13 @@
 import Foundation
 
-/// Remove episódios baixados e caches do app Podcasts (preserva as pastas).
+/// Remove episódios baixados e caches do app Podcasts (preserva as pastas). O
+/// `Documents` do grupo fica: guarda a biblioteca (assinaturas e progresso).
 final class PodcastsCleaningService: PathBasedCleaningService, @unchecked Sendable {
     init() {
         super.init(category: .podcasts, targets: [
             CleanTarget(
-                "~/Library/Group Containers/243LU875E5.groups.com.apple.podcasts/Documents",
-                label: "Downloaded Episodes",
-                strategy: .removeContents
-            ),
-            CleanTarget(
                 "~/Library/Group Containers/243LU875E5.groups.com.apple.podcasts/Library/Cache",
-                label: "Cache",
+                label: "Downloaded Episodes",
                 strategy: .removeContents
             ),
             CleanTarget(

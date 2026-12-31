@@ -63,7 +63,7 @@ Cleanups specific to your Mac are **jobs** ([Cleaning › Jobs](cleaning.md#jobs
 ## Safety
 
 - The cleaning tools are marked *destructive*, so the client asks for your approval before each call.
-- There is no "clean everything": `clean` needs the categories by name. Emptying the Trash, removing Android emulators and Docker full cleanup aren't available to agents.
+- There is no "clean everything": `clean` needs the categories by name. Emptying the Trash, removing Android emulators, erasing iOS simulators and Docker full cleanup aren't available to agents.
 - `clean_project` only takes folders proven by the ecosystem's manifest (`node_modules` next to `package.json`, `.dart_tool` next to `pubspec.yaml`, `.gradle` next to `settings.gradle`…), only inside your home folder, and skips projects a process is using — a dev server, the Gradle daemon, the Dart analyzer. The agent itself doesn't count.
 - Rust `target/` folders aren't part of `clean_project`: the agent runs `cargo clean`, or cleans the *Rust Targets* category.
 - Clients launch the server under their own permissions: without Full Disk Access for the client, categories in protected folders are skipped instead of prompting.

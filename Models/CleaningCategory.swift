@@ -93,7 +93,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     /// Entra no Clean All. A Lixeira fica de fora: as outras categorias mandam
     /// itens para ela, e esvaziá-la na mesma passada apagava de vez o que tinha
     /// acabado de chegar — a confirmação promete que dá para restaurar. Os
-    /// emuladores do Android também: só saem escolhidos um a um.
+    /// emuladores e simuladores também: só saem escolhidos um a um.
     var includedInCleanAll: Bool {
         self != .trash && !requiresItemChoice
     }
@@ -101,7 +101,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     /// A pessoa escolhe item por item, no app: guarda dados que não voltam. Fora
     /// do Clean All, dos totais, dos Atalhos e do MCP, em qualquer modo.
     var requiresItemChoice: Bool {
-        self == .androidEmulators
+        self == .androidEmulators || self == .iosSimulators
     }
 
     /// Como a limpeza remove os arquivos: para o Lixo (dá para restaurar e o
@@ -111,7 +111,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     var removal: RemovalMethod {
         switch self {
         case .docker, .devPackages, .logs, .appCache, .xcodeCache, .iosSimulators, .trash,
-             .spotifyCache, .adobeCache, .mailAttachments, .messagesAttachments, .androidSDK,
+             .spotifyCache, .adobeCache, .messagesAttachments, .androidSDK,
              .messagingApps, .homebrew, .systemData, .varFolders, .creativeApps, .rustTargets,
              .cargoBuildCache, .gradleCache:
             .permanent
@@ -305,13 +305,13 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     var description: String {
         switch self {
         case .docker:
-            String(localized: "Remove unused containers, images, and volumes")
+            String(localized: "Remove unused images, build cache and unused cache volumes (stopped containers stay)")
         case .devPackages:
             String(localized: "Clear npm, pip, brew, and cargo caches")
         case .xcodeCache:
             String(localized: "Clean DerivedData, device support, and build caches (keeps Archives)")
         case .iosSimulators:
-            String(localized: "Remove old iOS Simulator devices and data")
+            String(localized: "Simulators with their apps, accounts and data, and old runtimes: you choose which ones to clean")
         case .ideCache:
             String(localized: "Clean JetBrains, VS Code, Cursor caches")
         case .androidSDK:
@@ -325,7 +325,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .cargo:
             String(localized: "Clean Rust/Cargo build cache and registry")
         case .homebrew:
-            String(localized: "Clear Homebrew package download cache")
+            String(localized: "Clear Homebrew downloads, old versions and dependencies nothing uses")
         case .terminalLogs:
             String(localized: "Remove old terminal log files")
         case .tempFiles:
@@ -349,11 +349,11 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .adobeCache:
             String(localized: "Clear Adobe apps cache and media files")
         case .mailAttachments:
-            String(localized: "Clean old Mail app attachments")
+            String(localized: "Copies of attachments opened in Mail, untouched for 30+ days")
         case .messagesAttachments:
             String(localized: "Remove old Messages attachments")
         case .systemData:
-            String(localized: "Deep clean system caches and temporary data")
+            String(localized: "Caches of closed apps and of command-line tools, rebuilt when needed")
         case .varFolders:
             String(localized: "Clean /var/folders temp caches (Chrome, Metal, clang)")
         case .aiTools:
@@ -387,7 +387,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .pubCache:
             String(localized: "Clear downloaded Dart/Flutter pub packages (re-fetched on pub get)")
         case .googleCache:
-            String(localized: "Clear Chrome regenerable profile caches and old Google Updater versions")
+            String(localized: "Clear Chrome regenerable profile caches (AI models need aggressive mode)")
         case .nvmVersions:
             String(localized: "Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major)")
         case .expoCache:
@@ -409,8 +409,18 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension CleaningCategory {
-    /// O que se perde com um emulador, dito na Revisão e na confirmação.
-    static var androidEmulatorsWarning: String {
+    /// O que se perde nas categorias de escolha, dito na Revisão e na confirmação.
+    var choiceWarning: String? {
+        switch self {
+        case .androidEmulators: Self.androidEmulatorsWarning
+        case .iosSimulators: String(
+            localized: "Erasing a simulator deletes its apps, accounts and data for good. The simulator itself stays, as if it were new."
+        )
+        default: nil
+        }
+    }
+
+    private static var androidEmulatorsWarning: String {
         String(localized: "The apps, accounts and data inside the chosen emulators are lost when the Trash is emptied. Until then, put the .avd folder and the .ini file back to use them again.")
     }
 
@@ -441,8 +451,8 @@ extension CleaningCategory {
         if categories.contains(.cargoBuildCache) {
             body += "\n\n" + String(localized: "The Cargo build cache is permanently deleted: each Rust project compiles its dependencies again on its next build.")
         }
-        if categories.contains(.androidEmulators) {
-            body += "\n\n" + androidEmulatorsWarning
+        for warning in categories.compactMap(\.choiceWarning) {
+            body += "\n\n" + warning
         }
         if aggressiveMode {
             body += "\n\n" + String(

@@ -60,6 +60,15 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 
 ### 🐛 Corrigido
+- **O Limpar Tudo só leva o que volta**: uma revisão de todas as categorias achou dados tratados como cache, no mesmo tipo de defeito dos emuladores do Android.
+  - **iOS Simulators** zerava todos os simuladores desligados, com apps, contas e bancos. Agora você escolhe um a um, fora do Limpar Tudo; **Xcode Cache** não apaga mais simulador parado há 90 dias.
+  - **Docker** apagava contêineres parados e, com eles, bancos sem volume nomeado; agora ficam, a não ser na limpeza total. E só age no Docker deste Mac: com o contexto apontado para um servidor, os comandos rodavam lá.
+  - **System Data** esvaziava `~/Library/Caches` e `~/.cache` inteiros, o banco de sincronização do iCloud Drive, os logs e os dicionários. Agora só saem caches de apps fechados e de ferramentas conhecidas, e a limpeza não roda mais comandos que o scan não mostrava.
+  - **IDE Cache** apagava de vez os ajustes, scratches e plugins das versões anteriores das IDEs JetBrains; ficam, assim como o Local History. O resto vai para o Lixo, como a Revisão já dizia.
+  - **Podcasts**, **Postman**, **Insomnia**, **Slack** e **AI Tools** levavam biblioteca, histórico, login ou conversas junto com o cache.
+  - **Dev Packages** não roda mais `yarn cache clean`, `go clean -modcache` nem `brew cleanup`, e **Mail Attachments** só leva cópias paradas há 30 dias, para o Lixo.
+- **O que está em uso fica**, com o nome de quem usa: servidor MCP aberto pelo `npx`, navegador do Playwright, versão do Node rodando ou com pacotes globais, app aberto, DerivedData durante um `xcodebuild`, `node_modules` de projeto com servidor no ar.
+- **Agentes de IA** não rodam mais todos os seus jobs de uma vez pelo `clean`, e um job com `~/Library/*` não alcança mais Mail, Mensagens e chaves. O atalho **Clean Mac Storage** pula o Docker quando a limpeza total está ligada.
 - **Android SDK não dá como sem uso o que não conseguiu conferir** (#42): o NDK escolhido por script (`ndk/27.*`), pelo `.cargo/config.toml` ou por `ANDROID_NDK_HOME` agora fica — o `cargo ndk` não baixa outro sozinho. Pasta de projetos sem permissão de leitura e shell de login que não responde também guardam tudo, com o motivo.
 - **Emulador e Gradle ligados são reconhecidos pelo processo**, não pelo texto da linha de comando: um script ou agente que só cita `emulator -avd` não bloqueia mais o emulador desligado.
 - **"Em uso agora" abre e mostra cada item guardado com o motivo**, que antes só aparecia ao parar o ponteiro.

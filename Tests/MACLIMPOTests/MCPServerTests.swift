@@ -63,6 +63,10 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(trash["isError"] as? Bool, true)
         let emulators = try await call("clean", #"{"categories":["gradleCache","androidEmulators"]}"#)
         XCTAssertEqual(emulators["isError"] as? Bool, true, "emulators are chosen one by one in the app")
+        for refused in ["iosSimulators", "customJobs"] {
+            let answer = try await call("clean", #"{"categories":["\#(refused)"]}"#)
+            XCTAssertEqual(answer["isError"] as? Bool, true, refused)
+        }
         let unknown = try await call("clean", #"{"categories":["everything"]}"#)
         XCTAssertEqual(unknown["isError"] as? Bool, true)
     }

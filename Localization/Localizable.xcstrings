@@ -88,6 +88,22 @@
         }
       }
     },
+    "%@ (%@) — in use by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (%2$@) — in use by %3$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@) — em uso por %3$@"
+          }
+        }
+      }
+    },
     "%@ (%@) — worktree built in the last hour" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -285,12 +301,32 @@
         }
       }
     },
+    "%@ is running: shut it down first." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está ligado: desligue-o antes."
+          }
+        }
+      }
+    },
     "%@ is too broad: choose the folder that holds what should go." : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ é amplo demais: escolha a pasta que guarda o que deve sair."
+          }
+        }
+      }
+    },
+    "%@ isn't installed · deletes the simulator" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não está instalado · apaga o simulador"
           }
         }
       }
@@ -379,6 +415,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ propôs “%2$@”. Nada roda até você aprovar."
+          }
+        }
+      }
+    },
+    "%@ runtime" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runtime do %@"
           }
         }
       }
@@ -563,6 +609,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld de %2$lld marcadas"
+          }
+        }
+      }
+    },
+    "%lld stopped containers — may hold data; Docker full cleanup removes them" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld contêineres parados — podem guardar dados; a limpeza total do Docker os remove"
           }
         }
       }
@@ -1044,16 +1100,6 @@
         }
       }
     },
-    "Attachments in Mail database preserved" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anexos no banco de dados do Mail preservados"
-          }
-        }
-      }
-    },
     "Audio" : {
       "localizations" : {
         "pt-BR" : {
@@ -1151,6 +1197,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Por categoria"
+          }
+        }
+      }
+    },
+    "Caches of closed apps and of command-line tools, rebuilt when needed" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caches de apps fechados e de ferramentas de linha de comando, refeitos quando precisar"
           }
         }
       }
@@ -1385,6 +1441,16 @@
         }
       }
     },
+    "Choose which simulators to clean." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha quais simuladores limpar."
+          }
+        }
+      }
+    },
     "Classic" : {
       "localizations" : {
         "pt-BR" : {
@@ -1416,18 +1482,18 @@
         }
       }
     },
-    "Clean %@ (%@)? Full Docker cleanup is on: unused images, volumes and the build cache are deleted for good." : {
+    "Clean %@ (%@)? Docker full cleanup is on: all containers are stopped and deleted for good, with all images and volumes — databases included." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Clean %1$@ (%2$@)? Full Docker cleanup is on: unused images, volumes and the build cache are deleted for good."
+            "value" : "Clean %1$@ (%2$@)? Docker full cleanup is on: all containers are stopped and deleted for good, with all images and volumes — databases included."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpar %1$@ (%2$@)? A limpeza completa do Docker está ligada: imagens e volumes sem uso e o cache de build são apagados de vez."
+            "value" : "Limpar %1$@ (%2$@)? A limpeza total do Docker está ligada: todos os contêineres são parados e apagados de vez, com todas as imagens e volumes — bancos de dados incluídos."
           }
         }
       }
@@ -1636,16 +1702,6 @@
         }
       }
     },
-    "Clean old Mail app attachments" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpa anexos antigos do app Mail"
-          }
-        }
-      }
-    },
     "Clean only this" : {
       "localizations" : {
         "pt-BR" : {
@@ -1832,12 +1888,12 @@
         }
       }
     },
-    "Clear Chrome regenerable profile caches and old Google Updater versions" : {
+    "Clear Chrome regenerable profile caches (AI models need aggressive mode)" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpa caches regeneráveis do perfil do Chrome e versões antigas do Google Updater"
+            "value" : "Limpa caches do perfil do Chrome que se refazem (modelos de IA pedem o modo agressivo)"
           }
         }
       }
@@ -1852,12 +1908,12 @@
         }
       }
     },
-    "Clear Homebrew package download cache" : {
+    "Clear Homebrew downloads, old versions and dependencies nothing uses" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpa o cache de downloads de pacotes do Homebrew"
+            "value" : "Limpa downloads, versões antigas e dependências sem uso do Homebrew"
           }
         }
       }
@@ -2042,6 +2098,16 @@
         }
       }
     },
+    "Copies of attachments opened in Mail, untouched for 30+ days" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cópias de anexos abertos no Mail, paradas há mais de 30 dias"
+          }
+        }
+      }
+    },
     "Copy Command" : {
       "localizations" : {
         "pt-BR" : {
@@ -2218,16 +2284,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recusar"
-          }
-        }
-      }
-    },
-    "Deep clean system caches and temporary data" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpeza profunda de caches do sistema e dados temporários"
           }
         }
       }
@@ -2418,6 +2474,16 @@
         }
       }
     },
+    "Docker is set to another machine: nothing is measured or cleaned there" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Docker está apontado para outra máquina: nada é medido nem limpo lá"
+          }
+        }
+      }
+    },
     "Documents" : {
       "localizations" : {
         "pt-BR" : {
@@ -2564,6 +2630,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ative o Acesso Total ao Disco"
+          }
+        }
+      }
+    },
+    "Erasing a simulator deletes its apps, accounts and data for good. The simulator itself stays, as if it were new." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zerar um simulador apaga de vez os apps, as contas e os dados dele. O simulador continua, como se fosse novo."
           }
         }
       }
@@ -2762,38 +2838,12 @@
         }
       }
     },
-    "Failed to delete unavailable simulators: %@" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falha ao apagar simuladores indisponíveis: %@"
-          }
-        }
-      }
-    },
     "Failed to empty trash: %@" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Falha ao esvaziar o Lixo: %@"
-          }
-        }
-      }
-    },
-    "Failed to erase %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Failed to erase %1$@: %2$@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falha ao apagar o conteúdo de %1$@: %2$@"
           }
         }
       }
@@ -2820,22 +2870,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Falha ao remover %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Failed to remove simulator %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Failed to remove simulator %1$@: %2$@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falha ao remover o simulador %1$@: %2$@"
           }
         }
       }
@@ -3546,6 +3580,22 @@
         }
       }
     },
+    "Leftover %@ (%@) — macOS protects it; in Recovery › Terminal: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Leftover %1$@ (%2$@) — macOS protects it; in Recovery › Terminal: %3$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobra do %1$@ (%2$@) — o macOS protege; na Recuperação › Terminal: %3$@"
+          }
+        }
+      }
+    },
     "Let Claude and other AI agents check free space and clean caches and build output through MAC-LIMPO — they always ask you first. When the disk gets critical, Claude Code is warned and brings it up." : {
       "localizations" : {
         "pt-BR" : {
@@ -4185,6 +4235,22 @@
         }
       }
     },
+    "Node %@ (%@) — has global packages: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Node %1$@ (%2$@) — has global packages: %3$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Node %1$@ (%2$@) — tem pacotes globais: %3$@"
+          }
+        }
+      }
+    },
     "Node %@ (old, %@)" : {
       "localizations" : {
         "en" : {
@@ -4331,6 +4397,26 @@
         }
       }
     },
+    "Old version · %lld simulators only open after you download it again" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versão antiga · %lld simuladores só abrem depois de baixá-la de novo"
+          }
+        }
+      }
+    },
+    "Old version · no simulator with data uses it" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versão antiga · nenhum simulador com dados usa"
+          }
+        }
+      }
+    },
     "On Disk" : {
       "localizations" : {
         "pt-BR" : {
@@ -4347,16 +4433,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Disco: espaço realmente ocupado. Lógico: tamanho que os arquivos informam (arquivos esparsos, compressão)."
-          }
-        }
-      }
-    },
-    "Only Mail Downloads cleared for safety" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Por segurança, só os Downloads do Mail foram limpos"
           }
         }
       }
@@ -4921,16 +4997,6 @@
         }
       }
     },
-    "Remove old iOS Simulator devices and data" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove dispositivos e dados antigos do Simulador iOS"
-          }
-        }
-      }
-    },
     "Remove old nvm Node versions (keeps default and newest per major)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4972,12 +5038,12 @@
         }
       }
     },
-    "Remove unused containers, images, and volumes" : {
+    "Remove unused images, build cache and unused cache volumes (stopped containers stay)" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove contêineres, imagens e volumes sem uso"
+            "value" : "Remove imagens sem uso, build cache e volumes de cache sem uso (contêineres parados ficam)"
           }
         }
       }
@@ -5118,6 +5184,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ligado agora: feche-o antes"
+          }
+        }
+      }
+    },
+    "Running now: shut it down first" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligado agora: desligue-o antes"
           }
         }
       }
@@ -5268,16 +5344,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escaneando %@…"
-          }
-        }
-      }
-    },
-    "Scanning %lld system locations…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escaneando %lld locais do sistema…"
           }
         }
       }
@@ -5498,6 +5564,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostra o que tem dentro"
+          }
+        }
+      }
+    },
+    "Simulators with their apps, accounts and data, and old runtimes: you choose which ones to clean" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simuladores com seus apps, contas e dados, e runtimes antigos: você escolhe quais limpar"
           }
         }
       }
@@ -6585,12 +6661,32 @@
         }
       }
     },
+    "an unknown process" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "um processo desconhecido"
+          }
+        }
+      }
+    },
     "and ^[%lld more](inflect: true)" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "e mais %lld"
+          }
+        }
+      }
+    },
+    "apps: %lld" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "apps: %lld"
           }
         }
       }
@@ -6695,16 +6791,6 @@
         }
       }
     },
-    "go clean failed: %@" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "go clean falhou: %@"
-          }
-        }
-      }
-    },
     "iOS Simulators" : {
       "localizations" : {
         "pt-BR" : {
@@ -6791,16 +6877,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nenhuma"
-          }
-        }
-      }
-    },
-    "npm cache clean failed: %@" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "npm cache clean falhou: %@"
           }
         }
       }
@@ -6917,16 +6993,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "em uso por %1$@ e mais %2$lld"
-          }
-        }
-      }
-    },
-    "yarn cache clean failed: %@" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "yarn cache clean falhou: %@"
           }
         }
       }

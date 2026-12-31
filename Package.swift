@@ -172,6 +172,7 @@ let package = Package(
                 "Utilities/FileSystemHelper.swift",
                 "Utilities/ShellExecutor.swift",
                 "Utilities/ToolPaths.swift",
+                "Utilities/RunningProcess.swift",
                 "Utilities/PermissionsHelper.swift",
                 "Utilities/NSAlert+MenuBar.swift",
                 "Utilities/AsyncSemaphore.swift",

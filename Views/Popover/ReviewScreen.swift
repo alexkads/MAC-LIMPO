@@ -67,9 +67,11 @@ struct ReviewScreen: View {
 
                     if itemChoice {
                         PopoverCallout(icon: "exclamationmark.triangle.fill", tint: style.warning) {
-                            Text(CleaningCategory.androidEmulatorsWarning)
-                                .font(.system(size: 12))
-                                .fixedSize(horizontal: false, vertical: true)
+                            ForEach(selected.compactMap(\.choiceWarning), id: \.self) { warning in
+                                Text(warning)
+                                    .font(.system(size: 12))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         .padding(.horizontal, 12)
                         .padding(.top, 12)
