@@ -23,7 +23,13 @@ final class CargoCleaningService: PathBasedCleaningService, @unchecked Sendable 
             // Downloads parciais/temporários do rustup
             CleanTarget("~/.rustup/downloads", label: "rustup downloads", strategy: .removeContents),
             CleanTarget("~/.rustup/tmp", label: "rustup tmp", strategy: .removeContents)
-        ] + Self.obsoleteToolchainTargets())
+        ])
+    }
+
+    /// As toolchains superadas são vistas a cada scan e limpeza: a que virou
+    /// padrão com o app aberto não pode sair por uma lista feita na abertura.
+    override func currentTargets() -> [CleanTarget] {
+        targets + Self.obsoleteToolchainTargets()
     }
 
     /// Toolchains do rustup que podem ser removidas com segurança. Regras:

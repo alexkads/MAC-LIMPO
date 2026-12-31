@@ -65,6 +65,21 @@ struct ReviewScreen: View {
                         .padding(.top, 12)
                     }
 
+                    let aggressive = cleaningOptions.aggressiveMode ? CleaningCategory.aggressiveNotes(for: selected) : []
+                    if !aggressive.isEmpty {
+                        PopoverCallout(icon: "bolt.fill", tint: style.warning) {
+                            Text("Aggressive mode is on").font(.system(size: 13, weight: .bold)).foregroundStyle(style.warning)
+                            ForEach(aggressive, id: \.self) { note in
+                                Text(note)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(style.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 12)
+                    }
+
                     if itemChoice {
                         PopoverCallout(icon: "exclamationmark.triangle.fill", tint: style.warning) {
                             ForEach(selected.compactMap(\.choiceWarning), id: \.self) { warning in

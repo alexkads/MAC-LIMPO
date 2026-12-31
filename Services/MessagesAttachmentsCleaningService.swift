@@ -1,83 +1,29 @@
 import Foundation
 
-class MessagesAttachmentsCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
-    let category: CleaningCategory = .messagesAttachments
+/// Só o cache do Messages sai. Os anexos ficam: são o histórico das conversas, e
+/// quem decide apagá-los é a pessoa, no Messages ou em Ajustes › Armazenamento.
+/// Antes o scan somava os anexos ao total, e a limpeza nunca os tocava.
+final class MessagesAttachmentsCleaningService: PathBasedCleaningService, @unchecked Sendable {
+    static let attachmentsPath = "~/Library/Messages/Attachments"
 
-    private let messagesPaths = [
-        "~/Library/Messages/Attachments",
-        "~/Library/Messages/Cache"
-    ]
-
-    func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
-        var totalSize: Int64 = 0
-        var pathSizes: [String: Int64] = [:]
-        var items: [String] = []
-
-        for path in messagesPaths {
-            let expandedPath = fileHelper.expandPath(path)
-            if fileHelper.fileExists(atPath: expandedPath) {
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                if size > 0 {
-                    totalSize += size
-                    pathSizes[expandedPath] = size
-                    let pathName = (path as NSString).lastPathComponent
-                    items.append("\(pathName): \(fileHelper.formatBytes(size))")
-                }
-            }
-        }
-
-        if items.isEmpty {
-            items.append("No Messages attachments found")
-        }
-
-        return ScanResult(
-            category: category,
-            estimatedSize: totalSize,
-            itemCount: items.count,
-            items: items,
-            pathSizes: pathSizes
-        )
+    init() {
+        super.init(category: .messagesAttachments, targets: [
+            CleanTarget("~/Library/Messages/Cache", label: "Messages cache", strategy: .removeContents)
+        ])
     }
 
-    func clean() async -> CleaningResult {
-        let startTime = Date()
-        var bytesRemoved: Int64 = 0
-        var filesRemoved = 0
-        var errors: [String] = []
-
-        // Limpa apenas o cache, preserva attachments originais
-        let cachePath = fileHelper.expandPath("~/Library/Messages/Cache")
-
-        if fileHelper.fileExists(atPath: cachePath) {
-            let size = await fileHelper.sizeOfDirectoryAsync(atPath: cachePath)
-            let contents = fileHelper.contentsOfDirectory(atPath: cachePath)
-
-            for item in contents {
-                let itemPath = (cachePath as NSString).appendingPathComponent(item)
-                do {
-                    try fileHelper.removeItem(atPath: itemPath)
-                    filesRemoved += 1
-                } catch {
-                    errors.append(String(localized: "Failed to remove \(item): \(error.localizedDescription)"))
-                }
-            }
-
-            bytesRemoved += size
+    /// Os anexos aparecem como guardados, fora do total.
+    override func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
+        var result = await super.scan(progress: progress)
+        let attachments = fileHelper.expandPath(Self.attachmentsPath)
+        guard PermissionsHelper.hasFullDiskAccessCached(), fileHelper.fileExists(atPath: attachments) else { return result }
+        let size = await fileHelper.sizeOfDirectoryAsync(atPath: attachments)
+        if size > 0 {
+            result.keptSize += size
+            result.keptItems.append(String(
+                localized: "Attachments (\(fileHelper.formatBytes(size))) — your message history; remove them in Messages or in System Settings › Storage"
+            ))
         }
-
-        // Nota sobre attachments
-        errors.append(String(localized: "Only Messages cache cleared"))
-        errors.append(String(localized: "Original attachments preserved to maintain message history"))
-
-        let executionTime = Date().timeIntervalSince(startTime)
-
-        return CleaningResult(
-            category: category,
-            bytesRemoved: bytesRemoved,
-            filesRemoved: filesRemoved,
-            errors: errors,
-            executionTime: executionTime,
-            success: true
-        )
+        return result
     }
 }

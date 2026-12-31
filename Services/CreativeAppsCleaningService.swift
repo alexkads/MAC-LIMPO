@@ -1,122 +1,36 @@
 import Foundation
 
-/// Service to clean Creative Apps caches (Canva, Affinity, Adobe Group Containers)
-class CreativeAppsCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
-    let category: CleaningCategory = .creativeApps
-
-    /// Creative tools caches
-    private let creativePaths: [(name: String, paths: [String])] = [
-        ("Canva & Affinity", [
-            "~/Library/Group Containers/5HD2ARTBFS.com.canva.affinity",
-            "~/Library/Application Support/Affinity/Photo/1.0/temp",
-            "~/Library/Application Support/Affinity/Designer/1.0/temp",
-            "~/Library/Application Support/Affinity/Publisher/1.0/temp",
-            "~/Library/Caches/com.seriflabs.affinitydesigner",
-            "~/Library/Caches/com.seriflabs.affinityphoto",
-            "~/Library/Caches/com.seriflabs.affinitypublisher"
-        ]),
-        ("Figma", [
-            "~/Library/Caches/com.figma.Desktop",
-            "~/Library/Application Support/Figma/Cache",
-            "~/Library/Application Support/Figma/GPUCache"
-        ]),
-        ("Adobe Shared Groups", [
-            "~/Library/Group Containers/JQ525L2MZD.com.adobe.GrowthSDK",
-            "~/Library/Group Containers/JQ525L2MZD.com.adobe.CCLibrary",
-            "~/Library/Group Containers/Adobe-Hub-App/Logs"
-        ]),
-        ("Blender", [
-            "~/Library/Caches/Blender",
-            "~/Library/Application Support/Blender/cache"
-        ])
-    ]
-
-    func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
-        var totalSize: Int64 = 0
-        var pathSizes: [String: Int64] = [:]
-        var items: [String] = []
-
-        for (name, paths) in creativePaths {
-            var toolSize: Int64 = 0
-
-            for path in paths {
-                let expandedPath = fileHelper.expandPath(path)
-                if fileHelper.fileExists(atPath: expandedPath) {
-                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                    if size > 0 {
-                        toolSize += size
-                        pathSizes[expandedPath] = size
-                    }
-                }
-            }
-
-            if toolSize > 0 {
-                totalSize += toolSize
-                items.append("\(name): \(fileHelper.formatBytes(toolSize))")
-            }
-        }
-
-        return ScanResult(
-            category: category,
-            estimatedSize: totalSize,
-            itemCount: items.count,
-            items: items,
-            pathSizes: pathSizes
-        )
-    }
-
-    func clean() async -> CleaningResult {
-        let startTime = Date()
-        var bytesRemoved: Int64 = 0
-        var filesRemoved = 0
-        let errors: [String] = []
-
-        for (_, paths) in creativePaths {
-            for path in paths {
-                let expandedPath = fileHelper.expandPath(path)
-                if fileHelper.fileExists(atPath: expandedPath) {
-                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-
-                    // Specific handling for complex directories
-                    if expandedPath.contains("Group Containers") {
-                        // Só limpamos pastas conhecidas e seguras dentro de Group Containers.
-                        if path.contains("com.adobe.GrowthSDK") {
-                            // This folder seems to be purely analytics/growth data
-                            do {
-                                let contents = try FileManager.default.contentsOfDirectory(atPath: expandedPath)
-                                for item in contents {
-                                    let itemPath = (expandedPath as NSString).appendingPathComponent(item)
-                                    try fileHelper.removeItem(atPath: itemPath)
-                                    filesRemoved += 1
-                                }
-                                bytesRemoved += size
-                            } catch {}
-                        }
-                    } else {
-                        // Standard cache cleaning
-                        let contents = fileHelper.contentsOfDirectory(atPath: expandedPath)
-                        for item in contents {
-                            let itemPath = (expandedPath as NSString).appendingPathComponent(item)
-                            do {
-                                try fileHelper.removeItem(atPath: itemPath)
-                                filesRemoved += 1
-                            } catch {}
-                        }
-                        bytesRemoved += size
-                    }
-                }
-            }
-        }
-
-        let executionTime = Date().timeIntervalSince(startTime)
-
-        return CleaningResult(
-            category: category,
-            bytesRemoved: bytesRemoved,
-            filesRemoved: filesRemoved,
-            errors: errors,
-            executionTime: executionTime,
-            success: true
-        )
+/// Caches de apps criativos (Affinity, Figma, Adobe, Blender), para a Lixeira.
+/// Os Group Containers do Affinity e do CCLibrary ficam de fora: guardam dados
+/// dos apps, não cache — o scan os contava e a limpeza nunca os tocava.
+final class CreativeAppsCleaningService: PathBasedCleaningService, @unchecked Sendable {
+    init() {
+        let caches: [(label: String, paths: [String])] = [
+            ("Affinity", [
+                "~/Library/Application Support/Affinity/Photo/1.0/temp",
+                "~/Library/Application Support/Affinity/Designer/1.0/temp",
+                "~/Library/Application Support/Affinity/Publisher/1.0/temp",
+                "~/Library/Caches/com.seriflabs.affinitydesigner",
+                "~/Library/Caches/com.seriflabs.affinityphoto",
+                "~/Library/Caches/com.seriflabs.affinitypublisher"
+            ]),
+            ("Figma", [
+                "~/Library/Caches/com.figma.Desktop",
+                "~/Library/Application Support/Figma/Cache",
+                "~/Library/Application Support/Figma/GPUCache"
+            ]),
+            ("Adobe", [
+                // Só dados de analytics e logs.
+                "~/Library/Group Containers/JQ525L2MZD.com.adobe.GrowthSDK",
+                "~/Library/Group Containers/Adobe-Hub-App/Logs"
+            ]),
+            ("Blender", [
+                "~/Library/Caches/Blender",
+                "~/Library/Application Support/Blender/cache"
+            ])
+        ]
+        super.init(category: .creativeApps, targets: caches.flatMap { group in
+            group.paths.map { CleanTarget($0, label: group.label, strategy: .removeContents) }
+        })
     }
 }

@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 @testable import MAC_LIMPO
 
@@ -142,9 +143,11 @@ final class MCPSessionTests: XCTestCase {
     // MARK: - Limite de tempo
 
     func testSlowScansAnswerPartiallyAndAreNotMeasuredTwice() async {
-        let calls = LockedValue<[CleaningCategory]>([])
+        // Os scanners rodam ao mesmo tempo: a anotação precisa ser atômica.
+        let recorded = Mutex<[CleaningCategory]>([])
+        let calls = (get: { recorded.withLock { $0 } }, ())
         let board = ScanBoard { category in
-            calls.set(calls.get() + [category])
+            recorded.withLock { $0.append(category) }
             if category == .rustTargets { try? await Task.sleep(for: .milliseconds(500)) }
             return ScanResult(category: category, estimatedSize: 10, itemCount: 1, items: [])
         }

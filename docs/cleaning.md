@@ -26,7 +26,7 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | **Go Cache** | Clean Go module cache, build cache, and gopls |
 | **Gradle Cache** | Gradle and Android build caches and old Gradle versions, downloaded again on the next build (permanent removal) |
 | **Homebrew** | Clear Homebrew downloads, old versions and dependencies nothing uses |
-| **IDE Cache** | Clean JetBrains, VS Code, Cursor caches |
+| **IDE Cache** | Clean JetBrains, VS Code and Cursor caches, obsolete extensions and local history older than 90 days |
 | **iOS Simulators** | Simulators with their apps, accounts and data, and old runtimes: you choose which ones to clean (never part of Clean All) |
 | **Kotlin Native** | Kotlin/Native toolchains and dependencies untouched for 30+ days, and old Kotlin daemon logs (re-downloaded by Gradle) |
 | **Node Versions** | Remove old Node versions from nvm, fnm, volta, asdf, mise and n (keeps the default and the newest per major) |
@@ -45,9 +45,9 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | Category | What it cleans |
 |---|---|
 | **App Leftovers** | Remove data from uninstalled apps (JetBrains, Trae, etc) |
-| **Logs** | Clean up old system and app logs (30+ days) |
+| **Logs** | Remove log files untouched for 30+ days (permanent removal) |
 | **System Data** | Caches of closed apps and of command-line tools, rebuilt when needed |
-| **Temp Files** | Delete temporary files and caches |
+| **Temp Files** | Move what sat untouched in /tmp for 7+ days to the Trash |
 | **Trash Bin** | Empty the Trash for good (not part of Clean All) |
 | **Var Folders** | Clean /var/folders temp caches (Chrome, Metal, clang) |
 
@@ -68,7 +68,7 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | Category | What it cleans |
 |---|---|
 | **Mail Attachments** | Copies of attachments opened in Mail, untouched for 30+ days |
-| **Messages Attachments** | Remove old Messages attachments |
+| **Messages Attachments** | Clear the Messages cache (attachments stay: they are your message history) |
 | **Messaging Apps** | Clean WhatsApp, Teams, Discord caches |
 | **Slack Cache** | Clear Slack cache and temp files |
 

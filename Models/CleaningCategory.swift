@@ -110,9 +110,9 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     /// (`CleaningCategoryRemovalTests` confere).
     var removal: RemovalMethod {
         switch self {
-        case .docker, .devPackages, .logs, .appCache, .xcodeCache, .iosSimulators, .trash,
-             .spotifyCache, .adobeCache, .messagesAttachments, .androidSDK,
-             .messagingApps, .homebrew, .systemData, .varFolders, .creativeApps, .rustTargets,
+        case .docker, .devPackages, .logs, .xcodeCache, .iosSimulators, .trash,
+             .spotifyCache, .adobeCache, .androidSDK, .dotnetSdks,
+             .messagingApps, .homebrew, .systemData, .varFolders, .rustTargets,
              .cargoBuildCache, .gradleCache:
             .permanent
         case .customJobs:
@@ -313,7 +313,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .iosSimulators:
             String(localized: "Simulators with their apps, accounts and data, and old runtimes: you choose which ones to clean")
         case .ideCache:
-            String(localized: "Clean JetBrains, VS Code, Cursor caches")
+            String(localized: "Clean JetBrains, VS Code and Cursor caches, obsolete extensions and local history older than 90 days")
         case .androidSDK:
             String(localized: "Remove system images no emulator uses and old NDKs no project asks for")
         case .androidEmulators:
@@ -329,9 +329,9 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .terminalLogs:
             String(localized: "Remove old terminal log files")
         case .tempFiles:
-            String(localized: "Delete temporary files and caches")
+            String(localized: "Move what sat untouched in /tmp for 7+ days to the Trash")
         case .logs:
-            String(localized: "Clean up old system and app logs (30+ days)")
+            String(localized: "Remove log files untouched for 30+ days")
         case .appCache:
             String(localized: "Clear application caches")
         case .downloads:
@@ -351,7 +351,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .mailAttachments:
             String(localized: "Copies of attachments opened in Mail, untouched for 30+ days")
         case .messagesAttachments:
-            String(localized: "Remove old Messages attachments")
+            String(localized: "Clear the Messages cache (attachments stay: they are your message history)")
         case .systemData:
             String(localized: "Caches of closed apps and of command-line tools, rebuilt when needed")
         case .varFolders:
@@ -424,6 +424,31 @@ extension CleaningCategory {
         String(localized: "The apps, accounts and data inside the chosen emulators are lost when the Trash is emptied. Until then, put the .avd folder and the .ini file back to use them again.")
     }
 
+    /// O que o modo agressivo acrescenta em cada categoria de `categories`, uma
+    /// frase por categoria afetada. A Revisão mostra antes de limpar.
+    static func aggressiveNotes(for categories: [CleaningCategory]) -> [String] {
+        categories.compactMap { category in
+            switch category {
+            case .docker:
+                String(localized: "Docker: every unused image is removed, not only the untagged ones.")
+            case .googleCache:
+                String(localized: "Google Cache: Chrome's on-device AI models are removed and downloaded again when needed.")
+            case .aiModels:
+                String(localized: "AI Models: every Ollama and LM Studio model is removed, including the ones you created or imported.")
+            case .systemData:
+                String(
+                    localized: "System Data: the Time Machine local snapshots and caches owned by the system are deleted (asks for your administrator password)."
+                )
+            case .appLeftovers:
+                String(localized: "App Leftovers: the Android SDK goes too when Android Studio isn't installed and there are no emulators.")
+            case .dotnetSdks:
+                String(localized: ".NET SDKs: out-of-support SDKs and workloads no project uses are removed too.")
+            default:
+                nil
+            }
+        }
+    }
+
     /// Texto da confirmação antes de limpar `categories`: o que vai para a
     /// Lixeira, o que sai de vez e o que só o modo agressivo leva.
     static func confirmationMessage(
@@ -454,15 +479,9 @@ extension CleaningCategory {
         for warning in categories.compactMap(\.choiceWarning) {
             body += "\n\n" + warning
         }
-        if aggressiveMode {
-            body += "\n\n" + String(
-                localized: "⚡️ Aggressive mode is on: also removes large regenerable caches (Chrome AI models, unused Docker images)."
-            )
-            if categories.contains(.systemData) {
-                body += " " + String(
-                    localized: "System Data also deletes the Time Machine local snapshots (asks for your administrator password)."
-                )
-            }
+        let notes = aggressiveMode ? aggressiveNotes(for: categories) : []
+        if !notes.isEmpty {
+            body += "\n\n" + String(localized: "⚡️ Aggressive mode is on.") + " " + notes.joined(separator: " ")
         }
         if dockerWipe {
             body += "\n\n" + String(

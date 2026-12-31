@@ -1,129 +1,38 @@
 import Foundation
 
+/// O que ficou parado no `/tmp` (regra em `staleTemporaryItems`), para a
+/// Lixeira. Só isso: os caches que esta categoria listava são de outras, e o
+/// único que sobrava (`Webpage Previews`, do Safari) era contado no scan e
+/// sempre pulado na limpeza.
 class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
     let category: CleaningCategory = .tempFiles
 
-    /// O /tmp não entra aqui: tem regra própria (`staleTemporaryItems`). Nesta
-    /// lista ele era esvaziado inteiro, anulando o filtro de idade.
-    private let tempPaths = [
-        // iCloud (com.apple.bird, CloudKit) não entra: guarda envios pendentes.
-        "~/Library/Caches/com.apple.Safari/Webpage Previews"
-    ]
-
-    /// NÃO limpar estes diretórios (críticos para o sistema)
-    private let excludedPaths = [
-        "com.apple.dock",
-        "com.apple.finder",
-        "com.apple.Safari", // Exceto o subdiretório específico acima
-        "com.apple.loginwindow",
-        "com.apple.bird", // Exceto o específico acima
-        "com.apple.Music",
-        "com.apple.Photos"
-    ]
-
     func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
-        Logger.shared.scan(category: "TempFiles", message: "Starting scan")
-
-        var totalSize: Int64 = 0
-        var pathSizes: [String: Int64] = [:]
-        var items: [String] = []
-
-        for path in tempPaths {
-            let expandedPath = fileHelper.expandPath(path)
-
-            Logger.shared.debug("Scanning path: \(expandedPath)")
-
-            if fileHelper.fileExists(atPath: expandedPath) {
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                if size > 0 {
-                    totalSize += size
-                    pathSizes[expandedPath] = size
-                    let pathName = (path as NSString).lastPathComponent
-                    let formatted = fileHelper.formatBytes(size)
-                    items.append("\(pathName): \(formatted)")
-                    Logger.shared.debug("Found: \(pathName) - \(formatted)")
-                }
-            } else {
-                Logger.shared.debug("Path does not exist: \(expandedPath)")
-            }
-        }
-
-        // /tmp: só o que a limpeza de fato leva
-        let staleTmp = Self.staleTemporaryItems()
-        let tmpSize = await fileHelper.sizesOfDirectoriesAsync(atPaths: staleTmp).values.reduce(0, +)
-        if tmpSize > 0 {
-            totalSize += tmpSize
-            items.append("tmp: \(fileHelper.formatBytes(tmpSize))")
-        }
-
-        Logger.shared.scan(
-            category: "TempFiles",
-            message: "Scan complete: \(fileHelper.formatBytes(totalSize)) in \(items.count) locations"
-        )
-
+        let stale = await runBlocking { Self.staleTemporaryItems() }
+        let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: stale).filter { $0.value > 0 }
+        let total = sizes.values.reduce(0, +)
         return ScanResult(
             category: category,
-            estimatedSize: totalSize,
-            itemCount: items.count,
-            items: items,
-            pathSizes: pathSizes
+            estimatedSize: total,
+            itemCount: sizes.count,
+            items: total > 0 ? ["tmp: \(fileHelper.formatBytes(total))"] : [],
+            pathSizes: sizes
         )
     }
 
     func clean() async -> CleaningResult {
-        Logger.shared.clean(category: "TempFiles", message: "Starting cleanup")
-
         let startTime = Date()
         var bytesRemoved: Int64 = 0
         var filesRemoved = 0
         var errors: [String] = []
-
-        // Limpa /tmp com cuidado
-        Logger.shared.debug("Cleaning /tmp directory")
         await cleanTmpDirectory(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
-
-        // Limpa outros caches seguros
-        for path in tempPaths {
-            let expandedPath = fileHelper.expandPath(path)
-
-            Logger.shared.debug("Cleaning: \(expandedPath)")
-
-            if fileHelper.fileExists(atPath: expandedPath) {
-                await cleanDirectory(
-                    atPath: expandedPath,
-                    bytesRemoved: &bytesRemoved,
-                    filesRemoved: &filesRemoved,
-                    errors: &errors
-                )
-            } else {
-                Logger.shared.debug("Path does not exist, skipping: \(expandedPath)")
-            }
-        }
-
-        let executionTime = Date().timeIntervalSince(startTime)
-
-        // Considera sucesso se conseguiu limpar algo OU se não havia nada para limpar
-        let success = filesRemoved > 0 || (errors.isEmpty && filesRemoved == 0)
-
-        if success {
-            Logger.shared
-                .success(
-                    "TempFiles cleanup complete: \(fileHelper.formatBytes(bytesRemoved)), \(filesRemoved) files, \(errors.count) errors"
-                )
-        } else {
-            Logger.shared.error("TempFiles cleanup failed with \(errors.count) errors")
-            for error in errors {
-                Logger.shared.error("  - \(error)")
-            }
-        }
-
         return CleaningResult(
             category: category,
             bytesRemoved: bytesRemoved,
             filesRemoved: filesRemoved,
             errors: errors,
-            executionTime: executionTime,
-            success: success
+            executionTime: Date().timeIntervalSince(startTime),
+            success: errors.isEmpty
         )
     }
 
@@ -227,82 +136,5 @@ class TempFilesCleaningService: BaseCleaningService, CleaningService, @unchecked
             }
         }
         Logger.shared.info("/tmp cleanup: \(stale.count) stale items")
-    }
-
-    private func cleanDirectory(
-        atPath path: String,
-        bytesRemoved: inout Int64,
-        filesRemoved: inout Int,
-        errors: inout [String]
-    ) async {
-        let contents = fileHelper.contentsOfDirectory(atPath: path)
-
-        Logger.shared.debug("Cleaning directory: \(path) (\(contents.count) items)")
-
-        var removed = 0
-        var skipped = 0
-
-        for item in contents {
-            // Pula arquivos ocultos e do sistema
-            if item.hasPrefix(".") {
-                skipped += 1
-                continue
-            }
-
-            let itemPath = (path as NSString).appendingPathComponent(item)
-
-            // Verifica se está na lista de exclusão
-            var shouldSkip = false
-            for excluded in excludedPaths {
-                if itemPath.contains(excluded) {
-                    shouldSkip = true
-                    Logger.shared.debug("Skipping excluded path: \(itemPath)")
-                    break
-                }
-            }
-
-            if shouldSkip {
-                skipped += 1
-                continue
-            }
-
-            do {
-                // Calcula tamanho ANTES de remover
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
-
-                // Remove o item
-                try fileHelper.removeItem(atPath: itemPath)
-
-                // Só conta se conseguiu remover
-                bytesRemoved += size
-                filesRemoved += 1
-                removed += 1
-
-                Logger.shared.debug("Removed: \(item) (\(fileHelper.formatBytes(size)))")
-            } catch let error as NSError {
-                let itemName = (itemPath as NSString).lastPathComponent
-
-                // Diferencia entre erros de permissão (esperados) e erros reais
-                if error.domain == NSCocoaErrorDomain, error.code == 513 || error.code == 257 {
-                    // 513 = NSFileWriteNoPermissionError
-                    // 257 = NSFileReadNoPermissionError
-                    Logger.shared.debug("Permission denied (expected): \(itemName)")
-                    skipped += 1
-                } else if error.domain == NSPOSIXErrorDomain, error.code == 1 || error.code == 13 {
-                    // 1 = EPERM (Operation not permitted)
-                    // 13 = EACCES (Permission denied)
-                    Logger.shared.debug("Permission denied (expected): \(itemName)")
-                    skipped += 1
-                } else {
-                    // Erro real - reporta ao usuário
-                    let errorMsg = String(localized: "Failed to remove \(itemName): \(error.localizedDescription)")
-                    errors.append(errorMsg)
-                    Logger.shared.warning(errorMsg)
-                    skipped += 1
-                }
-            }
-        }
-
-        Logger.shared.info("Directory \(path): removed \(removed), skipped \(skipped)")
     }
 }

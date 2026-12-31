@@ -1,141 +1,107 @@
 import Foundation
 
-class LogsCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
+/// Arquivos de log parados há mais de 30 dias, apagados de vez.
+///
+/// O scan e a limpeza usam a mesma lista (`oldLogFiles`), então o total mostrado
+/// é o que sai. A idade é a de cada arquivo: antes valia a data da pasta, que
+/// não muda quando um arquivo dentro dela cresce — uma pasta de log em uso
+/// parecia velha e saía inteira. Os logs do sistema (`/var/log`,
+/// `/Library/Logs`) pedem administrador e ficam de fora.
+final class LogsCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
     let category: CleaningCategory = .logs
 
-    private let logPaths = [
-        "~/Library/Logs",
-        "~/Library/Application Support/CrashReporter",
-        "~/Library/Logs/Adobe",
-        "~/Library/Logs/DiagnosticReports",
-        "/Library/Logs/DiagnosticReports",
-        "~/Library/Containers/*/Data/Library/Logs",
-        "/var/log/system.log",
-        "/var/log/install.log"
-    ]
+    static let maxAgeDays = 30
 
-    func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
-        var totalSize: Int64 = 0
-        var pathSizes: [String: Int64] = [:]
-        var items: [String] = []
+    private let fixedRoots: [String]?
 
-        for path in logPaths {
-            // Resolve wildcards
-            let paths = resolvePaths(path)
-
-            for expandedPath in paths {
-                if fileHelper.fileExists(atPath: expandedPath) {
-                    let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                    if size > 0 {
-                        totalSize += size
-                        pathSizes[expandedPath] = size
-                        let pathName = (expandedPath as NSString).lastPathComponent
-                        items.append("\(pathName): \(fileHelper.formatBytes(size))")
-                    }
-                }
-            }
-        }
-
-        return ScanResult(
-            category: category,
-            estimatedSize: totalSize,
-            itemCount: items.count,
-            items: items,
-            pathSizes: pathSizes
-        )
+    /// Sem `roots`, as pastas de log do usuário.
+    init(roots: [String]? = nil) {
+        fixedRoots = roots
     }
 
-    private func resolvePaths(_ path: String) -> [String] {
-        // Sem Full Disk Access, listar `~/Library/Containers/*` abre um diálogo
-        // de permissão por container (centenas). Pula antes de tocar no disco.
-        if !PermissionsHelper.hasFullDiskAccessCached(), PermissionsHelper.requiresFullDiskAccess(path: path) {
-            return []
+    private func roots() -> [String] {
+        if let fixedRoots { return fixedRoots }
+        var roots = ["~/Library/Logs", "~/Library/Application Support/CrashReporter"].map(fileHelper.expandPath)
+        // Sem Acesso Total ao Disco, listar `~/Library/Containers/*` abre um
+        // diálogo de permissão por contêiner (centenas).
+        if PermissionsHelper.hasFullDiskAccessCached() {
+            roots += SystemDataCleaningService.expandGlob(fileHelper.expandPath("~/Library/Containers/*/Data/Library/Logs"))
         }
-        let expanded = fileHelper.expandPath(path)
+        return roots
+    }
 
-        if path.contains("*") {
-            let components = expanded.components(separatedBy: "/*")
-            if components.count >= 2 {
-                let baseFolder = components[0]
-                let remainingPath = components.dropFirst().joined(separator: "/")
+    struct LogFile: Equatable {
+        let path: String
+        let size: Int64
+        /// A pasta (ou o arquivo solto) logo abaixo da raiz, para agrupar na tela.
+        let group: String
+    }
 
-                let contents = fileHelper.contentsOfDirectory(atPath: baseFolder)
-                var results: [String] = []
-
-                for item in contents {
-                    let itemPath = (baseFolder as NSString).appendingPathComponent(item)
-                    let finalPath = (itemPath as NSString).appendingPathComponent(remainingPath)
-                    if fileHelper.fileExists(atPath: finalPath) {
-                        results.append(finalPath)
-                    }
-                }
-                return results
+    /// Os arquivos de `roots` sem modificação há mais de `maxAgeDays`.
+    static func oldLogFiles(in roots: [String], now: Date = Date()) -> [LogFile] {
+        let cutoff = now.addingTimeInterval(-Double(maxAgeDays) * 86400)
+        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .totalFileAllocatedSizeKey]
+        var files: [LogFile] = []
+        for root in roots {
+            let base = URL(fileURLWithPath: root).standardizedFileURL.path
+            guard let enumerator = FileManager.default.enumerator(
+                at: URL(fileURLWithPath: base), includingPropertiesForKeys: keys
+            ) else { continue }
+            while let url = enumerator.nextObject() as? URL {
+                guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
+                      let modified = values.contentModificationDate, modified < cutoff else { continue }
+                let first = url.standardizedFileURL.path.dropFirst(base.count + 1).split(separator: "/").first.map(String.init) ?? ""
+                files.append(LogFile(
+                    path: url.path,
+                    size: Int64(values.totalFileAllocatedSize ?? 0),
+                    group: (base as NSString).appendingPathComponent(first)
+                ))
             }
         }
+        return files
+    }
 
-        return [expanded]
+    func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
+        progress?(String(localized: "Scanning \(category.displayName)…"))
+        let roots = roots()
+        let files = await runBlocking { Self.oldLogFiles(in: roots) }
+        var groups: [String: Int64] = [:]
+        for file in files { groups[file.group, default: 0] += file.size }
+        groups = groups.filter { $0.value > 0 }
+        return ScanResult(
+            category: category,
+            estimatedSize: groups.values.reduce(0, +),
+            itemCount: files.count,
+            items: groups.sorted { $0.value > $1.value }.prefix(25)
+                .map { "\(($0.key as NSString).lastPathComponent): \(fileHelper.formatBytes($0.value))" },
+            pathSizes: groups
+        )
     }
 
     func clean() async -> CleaningResult {
         let startTime = Date()
-        var bytesRemoved: Int64 = 0
-        var filesRemoved = 0
-        var errors: [String] = []
-
-        // Limpa logs com mais de 30 dias
-        let calendar = Calendar.current
-        let cutoffDate = calendar.date(byAdding: .day, value: -30, to: Date()) ?? Date()
-
-        for path in logPaths {
-            let paths = resolvePaths(path)
-
-            for expandedPath in paths {
-                // Pula caminhos do sistema que requerem sudo
-                if expandedPath.hasPrefix("/var/log") || expandedPath.hasPrefix("/Library/Logs") {
-                    continue
-                }
-
-                let contents = fileHelper.contentsOfDirectory(atPath: expandedPath)
-
-                for item in contents {
-                    let itemPath = (expandedPath as NSString).appendingPathComponent(item)
-
-                    // Verifica data de modificação
-                    do {
-                        let attributes = try FileManager.default.attributesOfItem(atPath: itemPath)
-                        if let modificationDate = attributes[.modificationDate] as? Date {
-                            if modificationDate < cutoffDate {
-                                let size = await fileHelper.sizeOfDirectoryAsync(atPath: itemPath)
-                                try fileHelper.removeItem(atPath: itemPath)
-                                bytesRemoved += size
-                                filesRemoved += 1
-                            }
-                        }
-                    } catch {
-                        errors.append(String(localized: "Failed to clean log \(item): \(error.localizedDescription)"))
-                    }
+        let roots = roots()
+        let (bytes, removed, failed): (Int64, Int, Int) = await runBlocking {
+            var bytes: Int64 = 0
+            var removed = 0
+            var failed = 0
+            for file in Self.oldLogFiles(in: roots) {
+                if (try? FileManager.default.removeItem(atPath: file.path)) != nil {
+                    bytes += file.size
+                    removed += 1
+                } else {
+                    failed += 1
                 }
             }
+            return (bytes, removed, failed)
         }
-
-        // Nota: Limpeza de logs do sistema requer permissões especiais
-        // e não pode ser feita sem intervenção do usuário via sudo
-        // Por isso, essa funcionalidade foi desabilitada
-
-        // Se você quiser adicionar suporte, precisará:
-        // 1. Criar um helper tool com privilégios elevados
-        // 2. Usar SMJobBless para instalá-lo
-        // 3. Comunicar via XPC com o helper
-
-        let executionTime = Date().timeIntervalSince(startTime)
-
         return CleaningResult(
             category: category,
-            bytesRemoved: bytesRemoved,
-            filesRemoved: filesRemoved,
-            errors: errors,
-            executionTime: executionTime,
-            success: true
+            bytesRemoved: bytes,
+            filesRemoved: removed,
+            errors: failed > 0 ? [String(localized: "Could not remove \(failed) log files")] : [],
+            executionTime: Date().timeIntervalSince(startTime),
+            success: failed == 0
         )
     }
 }

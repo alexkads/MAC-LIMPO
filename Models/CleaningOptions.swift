@@ -10,7 +10,8 @@ import Foundation
 final class CleaningOptions: ObservableObject, @unchecked Sendable {
     static let shared = CleaningOptions()
 
-    @Published var aggressiveMode = false
+    /// `MACLIMPO_AGGRESSIVE=1` liga na abertura, para os retratos de desenvolvimento.
+    @Published var aggressiveMode = ProcessInfo.processInfo.environment["MACLIMPO_AGGRESSIVE"] == "1"
 
     /// **Limpeza total do Docker**: para todos os contêineres e remove tudo —
     /// contêineres (e seus logs), imagens, volumes (bancos de dados inclusive),
