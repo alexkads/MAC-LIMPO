@@ -26,6 +26,10 @@ MAC-LIMPO removes **caches, build output, logs and temporary files** that tools 
   `node-modules`, `next-cache`).
 - Remove the toolchains you rely on: the rustup default, `rustup override` and channel toolchains
   (stable/beta/nightly), the nvm `default` alias and the newest Node of each major version stay.
+- Remove an **Android emulator** on its own: they hold accounts and data, so they are left out of *Clean All*, Shortcuts
+  and AI agents. You tick them one by one, they only go to the Trash, and a running one can't be chosen. System images
+  used by an emulator and NDKs a project asks for stay too.
+- Touch the Gradle cache while Gradle is running.
 - Remove a Cargo `target/` while a build is running.
 - Delete Xcode **Archives** (the dSYMs of your shipped builds) or the SwiftPM configuration.
 - Take a `build/` or `dist/` folder without proof that a build tool made it: a Gradle or Flutter project

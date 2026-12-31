@@ -32,11 +32,11 @@ The script builds MAC-LIMPO **on your Mac** and installs it into `/Applications`
 
 <div class="grid cards" markdown>
 
--   :material-broom: **48 cleaning categories**
+-   :material-broom: **50 cleaning categories**
 
     ---
 
-    Xcode, simulators, Docker, `node_modules`, Rust `target/`, Cargo, Go, pnpm, Bun, Android SDK, .NET, IDE caches, browsers, logs, temp files and more.
+    Xcode, simulators, Docker, `node_modules`, Rust `target/`, Cargo, Go, pnpm, Bun, Android SDK, Gradle, .NET, IDE caches, browsers, logs, temp files and more.
 
     [:octicons-arrow-right-24: Categories](cleaning.md)
 

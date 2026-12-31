@@ -29,6 +29,8 @@ final class CleaningServiceRegistry: @unchecked Sendable {
             .messagesAttachments: MessagesAttachmentsCleaningService(),
             .ideCache: IDECacheCleaningService(),
             .androidSDK: AndroidSDKCleaningService(),
+            .androidEmulators: AndroidEmulatorsCleaningService(),
+            .gradleCache: GradleCacheCleaningService(),
             .messagingApps: MessagingAppsCleaningService(),
             .playwright: PlaywrightCleaningService(),
             .cargo: CargoCleaningService(),

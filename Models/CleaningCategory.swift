@@ -8,6 +8,8 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
     case iosSimulators = "iOS Simulators"
     case ideCache = "IDE Cache"
     case androidSDK = "Android SDK"
+    case androidEmulators = "Android Emulators"
+    case gradleCache = "Gradle Cache"
     case playwright = "Playwright"
     case cargo = "Cargo/Rust"
     case homebrew = "Homebrew"
@@ -67,8 +69,8 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
 
     var group: CleaningGroup {
         switch self {
-        case .docker, .xcodeCache, .devPackages, .ideCache, .androidSDK, .playwright, .cargo, .homebrew, .terminalLogs,
-             .aiTools, .iosSimulators, .pnpm, .goCache, .devApiTools, .cypress,
+        case .docker, .xcodeCache, .devPackages, .ideCache, .androidSDK, .androidEmulators, .gradleCache,
+             .playwright, .cargo, .homebrew, .terminalLogs, .aiTools, .iosSimulators, .pnpm, .goCache, .devApiTools, .cypress,
              .nugetCache, .bunCache, .pubCache,
              .nvmVersions, .expoCache, .zedCache, .aiModels, .dotnetSdks,
              .kotlinNative, .dartAnalysis:
@@ -90,9 +92,16 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
 
     /// Entra no Clean All. A Lixeira fica de fora: as outras categorias mandam
     /// itens para ela, e esvaziá-la na mesma passada apagava de vez o que tinha
-    /// acabado de chegar — a confirmação promete que dá para restaurar.
+    /// acabado de chegar — a confirmação promete que dá para restaurar. Os
+    /// emuladores do Android também: só saem escolhidos um a um.
     var includedInCleanAll: Bool {
-        self != .trash
+        self != .trash && !requiresItemChoice
+    }
+
+    /// A pessoa escolhe item por item, no app: guarda dados que não voltam. Fora
+    /// do Clean All, dos totais, dos Atalhos e do MCP, em qualquer modo.
+    var requiresItemChoice: Bool {
+        self == .androidEmulators
     }
 
     /// Como a limpeza remove os arquivos: para o Lixo (dá para restaurar e o
@@ -104,7 +113,7 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .docker, .devPackages, .logs, .appCache, .xcodeCache, .iosSimulators, .trash,
              .spotifyCache, .adobeCache, .mailAttachments, .messagesAttachments, .androidSDK,
              .messagingApps, .homebrew, .systemData, .varFolders, .creativeApps, .rustTargets,
-             .cargoBuildCache:
+             .cargoBuildCache, .gradleCache:
             .permanent
         case .customJobs:
             // Segue os jobs: se algum apaga de vez ou roda comando, a Revisão avisa.
@@ -124,6 +133,8 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .iosSimulators: String(localized: "iOS Simulators")
         case .ideCache: String(localized: "IDE Cache")
         case .androidSDK: String(localized: "Android SDK")
+        case .androidEmulators: String(localized: "Android Emulators")
+        case .gradleCache: String(localized: "Gradle Cache")
         case .playwright: String(localized: "Playwright")
         case .cargo: String(localized: "Cargo/Rust")
         case .homebrew: String(localized: "Homebrew")
@@ -180,7 +191,9 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .xcodeCache: "chevron.left.forwardslash.chevron.right"
         case .iosSimulators: "iphone.gen3"
         case .ideCache: "laptopcomputer"
-        case .androidSDK: "apps.iphone"
+        case .androidSDK: "wrench.and.screwdriver.fill"
+        case .androidEmulators: "candybarphone"
+        case .gradleCache: "shippingbox.and.arrow.backward.fill"
         case .playwright: "theatermasks.fill"
         case .cargo: "shippingbox"
         case .rustTargets: "cube.transparent"
@@ -234,6 +247,8 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .iosSimulators: Color(hex: "5AC8FA")
         case .ideCache: Color(hex: "007ACC")
         case .androidSDK: Color(hex: "3DDC84")
+        case .androidEmulators: Color(hex: "2BA866") // Android, tom mais escuro
+        case .gradleCache: Color(hex: "1C8A9E") // Gradle, azul-petróleo
         case .playwright: Color(hex: "2EAD33")
         case .cargo: Color(hex: "FF6B35")
         case .rustTargets: Color(hex: "CE422B")
@@ -300,7 +315,11 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
         case .ideCache:
             String(localized: "Clean JetBrains, VS Code, Cursor caches")
         case .androidSDK:
-            String(localized: "Clean Gradle cache and old Android SDK data")
+            String(localized: "Remove system images no emulator uses and old NDKs no project asks for")
+        case .androidEmulators:
+            String(localized: "Android emulators with their apps, accounts and data: you choose which ones go to the Trash")
+        case .gradleCache:
+            String(localized: "Gradle and Android build caches and old Gradle versions, downloaded again on the next build")
         case .playwright:
             String(localized: "Remove Playwright browser caches")
         case .cargo:
@@ -390,6 +409,11 @@ enum CleaningCategory: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension CleaningCategory {
+    /// O que se perde com um emulador, dito na Revisão e na confirmação.
+    static var androidEmulatorsWarning: String {
+        String(localized: "The apps, accounts and data inside the chosen emulators are lost when the Trash is emptied. Until then, put the .avd folder and the .ini file back to use them again.")
+    }
+
     /// Texto da confirmação antes de limpar `categories`: o que vai para a
     /// Lixeira, o que sai de vez e o que só o modo agressivo leva.
     static func confirmationMessage(
@@ -416,6 +440,9 @@ extension CleaningCategory {
         }
         if categories.contains(.cargoBuildCache) {
             body += "\n\n" + String(localized: "The Cargo build cache is permanently deleted: each Rust project compiles its dependencies again on its next build.")
+        }
+        if categories.contains(.androidEmulators) {
+            body += "\n\n" + androidEmulatorsWarning
         }
         if aggressiveMode {
             body += "\n\n" + String(

@@ -6,7 +6,7 @@ final class CleaningCategoryTests: XCTestCase {
     /// apagava de vez o que tinha acabado de chegar.
     func testCleanAllLeavesTheTrashAlone() {
         let excluded = CleaningCategory.allCases.filter { !$0.includedInCleanAll }
-        XCTAssertEqual(excluded, [.trash])
+        XCTAssertEqual(excluded, [.androidEmulators, .trash])
     }
 
     /// Toda categoria tem serviço — senão o card e o Clean All a pulariam em silêncio.
@@ -15,7 +15,25 @@ final class CleaningCategoryTests: XCTestCase {
         XCTAssertEqual(registered, Set(CleaningCategory.allCases))
     }
 
+    /// Emulador guarda dados que não voltam: nem o modo agressivo o põe no Clean All.
+    func testEmulatorsStayOutOfCleanAllEvenInAggressiveMode() {
+        CleaningOptions.shared.aggressiveMode = true
+        defer { CleaningOptions.shared.aggressiveMode = false }
+        XCTAssertFalse(CleaningCategory.androidEmulators.includedInCleanAll)
+        XCTAssertTrue(CleaningCategory.androidEmulators.requiresItemChoice)
+        XCTAssertEqual(CleaningCategory.androidEmulators.removal, .trash)
+        XCTAssertEqual(CleaningCategory.gradleCache.removal, .permanent)
+        for (category, service) in CleaningServiceRegistry.shared.services {
+            XCTAssertEqual(service is any ItemChoosingService, category.requiresItemChoice, category.rawValue)
+        }
+    }
+
     // MARK: - Confirmação
+
+    func testEmulatorConfirmationSaysAccountsAndDataAreLost() {
+        XCTAssertTrue(message([.androidEmulators]).contains("accounts and data"))
+        XCTAssertFalse(message([.androidSDK, .gradleCache]).contains("accounts and data"))
+    }
 
     private func message(_ categories: [CleaningCategory], aggressive: Bool = false) -> String {
         CleaningCategory.confirmationMessage(for: categories, sizeText: "1 GB", aggressiveMode: aggressive, dockerWipe: false)

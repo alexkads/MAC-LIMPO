@@ -196,7 +196,10 @@ class AppLeftoversCleaningService: BaseCleaningService, CleaningService, @unchec
     }
 
     private var rules: [Rule] {
-        knownApps + Self.jetBrainsRules(in: fileHelper.expandPath("~/Library/Application Support/JetBrains"))
+        // Com emulador neste Mac o SDK não é sobra: as imagens que ele usa estão lá dentro.
+        let environment = AndroidEnvironment.current()
+        let hasEmulators = AndroidVirtualDevice.all(in: environment.avdHomes, sdk: environment.sdk)?.isEmpty != true
+        return knownApps.filter { !(hasEmulators && $0.name == "Android SDK") } + Self.jetBrainsRules(in: fileHelper.expandPath("~/Library/Application Support/JetBrains"))
     }
 
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {

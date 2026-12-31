@@ -52,7 +52,7 @@ enum DevEcosystem: String, CaseIterable, Identifiable {
         case .node: [.nvmVersions, .pnpm, .bunCache, .expoCache, .playwright, .cypress]
         case .dotnet: [.nugetCache, .dotnetSdks]
         case .swift: [.xcodeCache, .iosSimulators]
-        case .kotlin: [.androidSDK, .kotlinNative]
+        case .kotlin: [.androidSDK, .androidEmulators, .gradleCache, .kotlinNative]
         case .flutter: [.pubCache, .dartAnalysis]
         case .rust: [.cargo, .rustTargets, .cargoBuildCache]
         }

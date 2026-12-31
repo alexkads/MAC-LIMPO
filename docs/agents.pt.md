@@ -63,7 +63,7 @@ Limpezas específicas do seu Mac são **jobs**. Um agente pode descrever um — 
 ## Segurança
 
 - As ferramentas de limpeza são marcadas como *destrutivas*: o cliente pede a sua aprovação antes de cada chamada.
-- Não existe "limpar tudo": `clean` exige as categorias pelo nome. Esvaziar o Lixo e a limpeza total do Docker não estão disponíveis para agentes.
+- Não existe "limpar tudo": `clean` exige as categorias pelo nome. Esvaziar o Lixo, remover emuladores do Android e a limpeza total do Docker não estão disponíveis para agentes.
 - `clean_project` só leva pastas provadas pelo manifesto do ecossistema (`node_modules` ao lado de `package.json`, `.dart_tool` ao lado de `pubspec.yaml`, `.gradle` ao lado de `settings.gradle`…), só dentro da sua pasta pessoal, e pula projetos que um processo está usando — servidor de desenvolvimento, daemon do Gradle, analisador do Dart. O próprio agente não conta.
 - As pastas `target/` do Rust ficam fora do `clean_project`: o agente roda `cargo clean` ou limpa a categoria *Rust Targets*.
 - O cliente abre o servidor com as permissões dele: sem Acesso Total ao Disco para o cliente, as categorias em pastas protegidas são puladas em vez de pedir permissão.

@@ -57,8 +57,8 @@ class MenuBarViewModel: ObservableObject {
     /// Revisão: as categorias oferecidas e as marcadas.
     @Published var reviewCandidates: [CleaningCategory] = []
     @Published var reviewSelection: Set<CleaningCategory> = []
-    /// "Não revisar de novo até fechar o app" (nunca vale para o Lixo nem para
-    /// a limpeza total do Docker).
+    /// "Não revisar de novo até fechar o app" (nunca vale para o Lixo, para a
+    /// limpeza total do Docker nem para o que se escolhe item por item).
     @Published var skipReview = false
 
     @Published var run: CleaningRun?
@@ -149,6 +149,12 @@ class MenuBarViewModel: ObservableObject {
             .sorted { size(of: $0) == size(of: $1) ? $0.displayName < $1.displayName : size(of: $0) > size(of: $1) }
     }
 
+    /// O que entra em "Pode liberar" e em "Revisar e limpar": tudo, menos as
+    /// categorias em que se escolhe item por item.
+    var bulkCleanable: [CleaningCategory] {
+        cleanable.filter { !$0.requiresItemChoice }
+    }
+
     /// Medindo agora.
     var measuring: [CleaningCategory] {
         services.keys.filter { isScanning[$0] == true && scanResults[$0] == nil }.sortedForDisplay()
@@ -182,11 +188,40 @@ class MenuBarViewModel: ObservableObject {
     }
 
     func total(of categories: some Sequence<CleaningCategory>) -> Int64 {
-        ScanResult.totalEstimatedSize(categories.compactMap { scanResults[$0] })
+        ScanResult.totalEstimatedSize(categories.compactMap(reviewed))
+    }
+
+    /// O que sai se a categoria for limpa agora: nas de escolha, só os marcados.
+    func reviewed(_ category: CleaningCategory) -> ScanResult? {
+        guard let result = scanResults[category] else { return nil }
+        return category.requiresItemChoice ? result.limited(to: chosenItems) : result
     }
 
     var cleanableTotal: Int64 {
-        total(of: cleanable)
+        total(of: bulkCleanable)
+    }
+
+    // MARK: - Escolha item por item
+
+    /// Itens marcados (`CleaningChoice.id`) nas categorias de escolha.
+    @Published var chosenItems: Set<String> = []
+    /// Os que a pessoa confirmou na Revisão: é o que a limpeza (e o "tentar de
+    /// novo") usa, mesmo que as marcas mudem depois.
+    private var confirmedItems: Set<String> = []
+
+    func toggleChoice(_ choice: CleaningChoice) {
+        if chosenItems.contains(choice.id) {
+            chosenItems.remove(choice.id)
+        } else if choice.blockedReason == nil {
+            chosenItems.insert(choice.id)
+        }
+    }
+
+    /// Depois de medir de novo: o que sumiu ou foi ligado perde a marca.
+    private func pruneChoices(_ result: ScanResult) {
+        let gone = result.choices.filter { $0.blockedReason != nil }.map(\.id)
+        let known = Set(result.choices.map(\.id))
+        chosenItems = chosenItems.intersection(known).subtracting(gone)
     }
 
     func isInRun(_ category: CleaningCategory) -> Bool {
@@ -307,6 +342,7 @@ class MenuBarViewModel: ObservableObject {
             if let scanned {
                 LaunchMetrics.shared.mark("firstCategory")
                 scanResults[category] = scanned
+                if category.requiresItemChoice { pruneChoices(scanned) }
             } else if scanResults[category] == nil {
                 scanResults[category] = ScanResult(
                     category: category, estimatedSize: 0, itemCount: 0, items: [String(localized: "Scan timed out — refresh to retry")]
@@ -322,7 +358,7 @@ class MenuBarViewModel: ObservableObject {
     /// "Revisar e limpar": tudo que dá para limpar, marcado como no antigo Clean
     /// All (o Lixo vem desmarcado — esvaziar apaga de vez).
     func reviewAll() {
-        review(cleanable, selected: Set(cleanable.filter(\.includedInCleanAll)))
+        review(bulkCleanable, selected: Set(bulkCleanable.filter(\.includedInCleanAll)))
     }
 
     /// "Limpar só esta".
@@ -336,7 +372,7 @@ class MenuBarViewModel: ObservableObject {
             return
         }
         let dockerWipe = CleaningOptions.shared.dockerFullCleanup && selected.contains(.docker)
-        if skipReview, !dockerWipe, !selected.contains(.trash), !selected.isEmpty {
+        if skipReview, !dockerWipe, !selected.contains(.trash), !selected.contains(where: \.requiresItemChoice), !selected.isEmpty {
             startCleaning(candidates.filter(selected.contains))
             return
         }
@@ -356,6 +392,7 @@ class MenuBarViewModel: ObservableObject {
     func confirmReview() {
         let chosen = reviewCandidates.filter(reviewSelection.contains)
         guard !chosen.isEmpty else { return }
+        confirmedItems = chosenItems
         startCleaning(chosen)
     }
 
@@ -384,7 +421,8 @@ class MenuBarViewModel: ObservableObject {
 
     private func performRun(_ categories: [CleaningCategory]) {
         var estimates: [CleaningCategory: Int64] = [:]
-        for category in categories { estimates[category] = size(of: category) }
+        for category in categories { estimates[category] = reviewed(category)?.estimatedSize ?? 0 }
+        let choices = confirmedItems
         run = CleaningRun(categories: categories, estimates: estimates, started: Date())
         hasUnseenResult = false
         screen = .cleaning
@@ -395,7 +433,7 @@ class MenuBarViewModel: ObservableObject {
                 while next < min(maxConcurrentCleans, categories.count) {
                     let category = categories[next]; next += 1
                     run?.running.insert(category)
-                    group.addTask { await self.services[category]?.cleanOffPool() }
+                    group.addTask { await self.services[category]?.cleanOffPool(choices: choices) }
                 }
                 while let finished = await group.next() {
                     if let finished {
@@ -406,7 +444,7 @@ class MenuBarViewModel: ObservableObject {
                     if next < categories.count {
                         let category = categories[next]; next += 1
                         run?.running.insert(category)
-                        group.addTask { await self.services[category]?.cleanOffPool() }
+                        group.addTask { await self.services[category]?.cleanOffPool(choices: choices) }
                     }
                 }
             }
@@ -451,6 +489,9 @@ class MenuBarViewModel: ObservableObject {
         switch name {
         case "review":
             reviewAll()
+        case "emulators":
+            for choice in scanResults[.androidEmulators]?.choices ?? [] { toggleChoice(choice) }
+            reviewOne(.androidEmulators)
         case "settings":
             screen = .settings
         case "jobs":

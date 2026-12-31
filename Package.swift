@@ -70,6 +70,7 @@ let package = Package(
                 "Models/JobTemplates.swift",
                 "Models/NodeVersionManagers.swift",
                 "Models/ProjectRoots.swift",
+                "Models/AndroidEnvironment.swift",
                 "Models/CleaningOptions.swift",
                 "Models/Theme.swift",
                 "Models/DiskXRay.swift",
@@ -109,6 +110,8 @@ let package = Package(
                 // Serviços para limpeza adicional de espaço
                 "Services/IDECacheCleaningService.swift",
                 "Services/AndroidSDKCleaningService.swift",
+                "Services/AndroidEmulatorsCleaningService.swift",
+                "Services/GradleCacheCleaningService.swift",
                 "Services/MessagingAppsCleaningService.swift",
                 "Services/PlaywrightCleaningService.swift",
                 "Services/CargoCleaningService.swift",

@@ -32,11 +32,11 @@ O script compila o MAC-LIMPO **no seu Mac** e instala em `/Applications`. Compil
 
 <div class="grid cards" markdown>
 
--   :material-broom: **48 categorias de limpeza**
+-   :material-broom: **50 categorias de limpeza**
 
     ---
 
-    Xcode, simuladores, Docker, `node_modules`, `target/` do Rust, Cargo, Go, pnpm, Bun, Android SDK, .NET, caches de IDEs, navegadores, logs, temporários e mais.
+    Xcode, simuladores, Docker, `node_modules`, `target/` do Rust, Cargo, Go, pnpm, Bun, Android SDK, Gradle, .NET, caches de IDEs, navegadores, logs, temporários e mais.
 
     [:octicons-arrow-right-24: Categorias](cleaning.md)
 
