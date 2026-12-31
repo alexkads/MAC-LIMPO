@@ -60,7 +60,7 @@ actor AppleIntelligenceService {
         }
 
         let rankedCategories = scanResults
-            .filter { $0.estimatedSize > 0 }
+            .filter { $0.estimatedSize > 0 && !$0.category.requiresItemChoice }
             .sorted { $0.estimatedSize > $1.estimatedSize }
             .prefix(8)
             .map { "\($0.category.displayName): \($0.formattedSize)" }

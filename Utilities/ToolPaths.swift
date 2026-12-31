@@ -20,7 +20,8 @@ final class ToolPaths: @unchecked Sendable {
     /// Variáveis lidas do shell de login, além do `PATH`.
     static let managerVariables = [
         "NVM_DIR", "FNM_DIR", "VOLTA_HOME", "ASDF_DATA_DIR", "MISE_DATA_DIR", "N_PREFIX",
-        "CARGO_HOME", "RUSTUP_HOME", "DOTNET_ROOT", "FVM_CACHE_PATH", "XDG_DATA_HOME", "XDG_CONFIG_HOME"
+        "CARGO_HOME", "RUSTUP_HOME", "DOTNET_ROOT", "FVM_CACHE_PATH", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
+        "ANDROID_USER_HOME", "ANDROID_AVD_HOME", "ANDROID_EMULATOR_HOME", "GRADLE_USER_HOME"
     ]
 
     private let home: String

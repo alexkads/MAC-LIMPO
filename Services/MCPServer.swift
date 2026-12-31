@@ -12,6 +12,7 @@ import Foundation
 /// - `scan`, `dev_environment` e `project_artifacts` só leem.
 /// - `clean` exige as categorias pelo nome — não há "limpar tudo" — e recusa a
 ///   Lixeira (esvaziá-la apagaria de vez o que as outras acabaram de mandar).
+///   Também recusa as de escolha um a um (emuladores do Android).
 ///   A limpeza total do Docker não vale aqui: as opções do processo começam
 ///   desligadas e nada neste modo as liga.
 /// - `clean_project` só move para o Lixo pastas provadas pelo manifesto do
@@ -229,7 +230,8 @@ struct MCPServer {
                 "title": "Clean categories",
                 "description": """
                 Cleans the named categories (required; there is no clean-all). Items go to the Trash unless the category's \
-                removal is permanent (Docker prune, cargo clean, Xcode DerivedData…). The Trash itself can't be emptied here. \
+                removal is permanent (Docker prune, cargo clean, Xcode DerivedData…). The Trash itself can't be emptied here, and \
+                categories with requires_user_choice (Android emulators) are refused and left out of totals. \
                 Ask the user before calling.
                 """,
                 "inputSchema": [
@@ -388,7 +390,7 @@ struct MCPServer {
                 categories = categories.filter { $0.group == match }
             }
             let results = await Self.scan(categories)
-            let total = ScanResult.totalEstimatedSize(Array(results.values))
+            let total = ScanResult.totalEstimatedSize(results.values.filter { !$0.category.requiresItemChoice })
             return [
                 "total_bytes": total,
                 "total": FileSystemHelper.shared.formatBytes(total),
@@ -407,6 +409,11 @@ struct MCPServer {
             if categories.contains(.trash) {
                 throw ToolError(
                     message: "Emptying the Trash deletes for good and isn't available to agents. The user can empty it in Finder or in MAC-LIMPO."
+                )
+            }
+            if let category = categories.first(where: \.requiresItemChoice) {
+                throw ToolError(
+                    message: "\(category.rawValue) hold apps, accounts and data that can't be recreated, so agents can't clean them. The user picks them one by one in MAC-LIMPO."
                 )
             }
             var cleaned = await Self.clean(categories)
@@ -521,6 +528,9 @@ struct MCPServer {
             "description": category.description,
             "removal": category.removal == .trash ? "trash" : "permanent"
         ]
+        if category.requiresItemChoice {
+            info["requires_user_choice"] = true
+        }
         if let ecosystem = DevEcosystem.ecosystem(of: category) {
             info["ecosystem"] = ecosystem.rawValue
         }
@@ -629,7 +639,7 @@ struct MCPServer {
                 }
             ]
             if measure {
-                let results = ecosystem.categories.compactMap { measured[$0] }
+                let results = ecosystem.categories.filter { !$0.requiresItemChoice }.compactMap { measured[$0] }
                 let total = ScanResult.totalEstimatedSize(results)
                 info["reclaimable_bytes"] = total
                 info["reclaimable"] = FileSystemHelper.shared.formatBytes(total)
@@ -641,7 +651,7 @@ struct MCPServer {
         var payload: [String: Any] = ["ecosystems": ecosystems]
         if measure {
             payload["shared_categories"] = sizes(DevEcosystem.sharedCategories)
-            let total = ScanResult.totalEstimatedSize(Array(measured.values))
+            let total = ScanResult.totalEstimatedSize(measured.values.filter { !$0.category.requiresItemChoice })
             payload["total_bytes"] = total
             payload["total"] = FileSystemHelper.shared.formatBytes(total)
             payload["note"] = "development (Project Builds) covers node_modules, bin/obj, .build, build, .dart_tool and .gradle under your project folders (MAC-LIMPO Settings › Project Folders); rustTargets covers Rust target/ folders."

@@ -29,6 +29,17 @@ struct CleaningResult {
     }
 }
 
+/// Um item que a pessoa marca um a um (um emulador do Android).
+struct CleaningChoice: Identifiable, Equatable, Sendable {
+    /// Caminho do item.
+    let id: String
+    let name: String
+    let detail: String
+    let size: Int64
+    /// Por que não pode ser marcado agora; nil = pode.
+    let blockedReason: String?
+}
+
 struct ScanResult {
     var category: CleaningCategory
     var estimatedSize: Int64
@@ -43,6 +54,21 @@ struct ScanResult {
     /// uma linha por item com o motivo. Mostrado na dica da categoria.
     var keptSize: Int64 = 0
     var keptItems: [String] = []
+
+    /// Os itens a escolher, nas categorias com `requiresItemChoice`.
+    var choices: [CleaningChoice] = []
+
+    /// O resultado só com as escolhas de `ids` que podem sair.
+    func limited(to ids: Set<String>) -> ScanResult {
+        let chosen = choices.filter { ids.contains($0.id) && $0.blockedReason == nil }
+        return ScanResult(
+            category: category,
+            estimatedSize: chosen.reduce(0) { $0 + $1.size },
+            itemCount: chosen.count,
+            items: chosen.map(\.name),
+            pathSizes: Dictionary(chosen.map { ($0.id, $0.size) }, uniquingKeysWith: max)
+        )
+    }
 
     /// "75 GB kept" para a linha da categoria; nil se nada ficou de fora.
     var keptSummary: String? {

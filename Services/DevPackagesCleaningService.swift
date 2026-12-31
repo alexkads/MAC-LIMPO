@@ -12,8 +12,6 @@ class DevPackagesCleaningService: BaseCleaningService, CleaningService, @uncheck
         ("Yarn", "~/Library/Caches/Yarn"),
         // Yarn 2+ (Berry) guarda o cache global aqui, fora de ~/Library/Caches
         ("Yarn Berry", "~/.yarn/berry/cache"),
-        ("Gradle", "~/.gradle/caches"),
-        ("Gradle temp", "~/.gradle/.tmp"),
         ("Go Build", "~/Library/Caches/go-build"),
         ("TypeScript", "~/Library/Caches/typescript"),
         ("Postman Updates", "~/Library/Caches/com.postmanlabs.mac.ShipIt"),

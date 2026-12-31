@@ -12,7 +12,8 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | **.NET SDKs** | Remove superseded .NET SDK and runtime patches (keeps newest of each line; asks admin password) |
 | **AI Models** | Remove local AI model caches (Ollama/LM Studio models need aggressive mode) |
 | **AI Tools** | Clear AI tools cache (Claude, Gemini, Cursor, Copilot) |
-| **Android SDK** | Clean Gradle cache and old Android SDK data |
+| **Android Emulators** | Android emulators with their apps, accounts and data: you choose which ones go to the Trash (never part of Clean All) |
+| **Android SDK** | Remove system images no emulator uses and old NDKs no project asks for (permanent removal) |
 | **API Tools** | Clean Postman, Insomnia, Bruno caches and logs |
 | **Bun Cache** | Clear Bun's global install cache |
 | **Cargo Build Cache** | Cargo's shared build cache in `~/.cargo/build`, rebuilt on the next build (permanent removal) |
@@ -23,6 +24,7 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | **Docker** | Remove unused containers, images, and volumes |
 | **Expo Cache** | Clear Expo Go, APK, and simulator app caches |
 | **Go Cache** | Clean Go module cache, build cache, and gopls |
+| **Gradle Cache** | Gradle and Android build caches and old Gradle versions, downloaded again on the next build (permanent removal) |
 | **Homebrew** | Clear Homebrew package download cache |
 | **IDE Cache** | Clean JetBrains, VS Code, Cursor caches |
 | **iOS Simulators** | Remove old iOS Simulator devices and data |
@@ -69,6 +71,13 @@ MAC-LIMPO ships **50 cleaning categories**. Each one is scanned first — the po
 | **Messages Attachments** | Remove old Messages attachments |
 | **Messaging Apps** | Clean WhatsApp, Teams, Discord caches |
 | **Slack Cache** | Clear Slack cache and temp files |
+
+## Media
+
+| Category | What it cleans |
+|---|---|
+| **Podcasts** | Remove downloaded episodes and caches |
+| **Spotify Cache** | Clean Spotify offline cache |
 
 ## Jobs
 
@@ -156,6 +165,27 @@ space); each project compiles its dependencies again on its next build. A folder
 with a Cargo build running (its lock is held) or built in the last hour is kept —
 between two builds the lock is free and a session may be compiling there — and is
 listed with the reason in the row's tooltip, outside the total.
+
+### Android: SDK, emulators and Gradle
+
+Three categories, because the risk is different in each one:
+
+- **Gradle Cache** — `caches`, `daemon` and `.tmp` in `~/.gradle`, the wrapper distributions
+  except the two used most recently, and `~/.android/build-cache` and `~/.android/cache`.
+  Everything is downloaded or built again. While any Gradle process is running (an idle
+  daemon or the Kotlin daemon included) nothing is touched, and the row says so.
+- **Android SDK** — only what nobody uses. A system image stays while an emulator's
+  `config.ini` points to it. Older NDKs stay while a project in your project folders asks
+  for that version: in the Gradle files, `gradle.properties`, the version catalog,
+  `buildSrc`, or through Flutter and React Native. The newest NDK always stays. What is
+  kept is listed with who uses it, outside the total. If an emulator's settings can't be
+  read, no system image is removed.
+- **Android Emulators** — each emulator with its Android version, size and last use. They
+  hold apps, accounts and data that can't be recreated, so they are never part of
+  *Clean All*, Shortcuts or AI agents, in any mode, and don't count in the total you can
+  free. Open the row, tick the ones you want and review: they go to the Trash, never
+  deleted directly. A running emulator can't be ticked. To bring one back, use *Put Back*
+  in the Trash on both the `.avd` folder and the `.ini` file.
 
 ### Rust workspaces
 

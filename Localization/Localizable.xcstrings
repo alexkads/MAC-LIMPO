@@ -1,7 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {},
+    "" : {
+
+    },
     " — legacy cache (Trash)" : {
       "localizations" : {
         "pt-BR" : {
@@ -273,6 +275,16 @@
         }
       }
     },
+    "%@ is running: close it first." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está ligado: feche-o antes."
+          }
+        }
+      }
+    },
     "%@ is too broad: choose the folder that holds what should go." : {
       "localizations" : {
         "pt-BR" : {
@@ -393,6 +405,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ quer rodar um job"
+          }
+        }
+      }
+    },
+    "%@ — Gradle is running" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — o Gradle está rodando"
           }
         }
       }
@@ -862,12 +884,32 @@
         }
       }
     },
+    "Android Emulators" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emuladores Android"
+          }
+        }
+      }
+    },
     "Android SDK" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Android SDK"
+          }
+        }
+      }
+    },
+    "Android emulators with their apps, accounts and data: you choose which ones go to the Trash" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emuladores do Android com seus apps, contas e dados: você escolhe quais vão para o Lixo"
           }
         }
       }
@@ -1333,6 +1375,16 @@
         }
       }
     },
+    "Choose which emulators to remove." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha quais emuladores remover."
+          }
+        }
+      }
+    },
     "Classic" : {
       "localizations" : {
         "pt-BR" : {
@@ -1468,16 +1520,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpa o cache de módulos, o cache de build e o gopls do Go"
-          }
-        }
-      }
-    },
-    "Clean Gradle cache and old Android SDK data" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpa o cache do Gradle e dados antigos do Android SDK"
           }
         }
       }
@@ -2618,42 +2660,12 @@
         }
       }
     },
-    "Failed to clean AVDs" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falha ao limpar os AVDs"
-          }
-        }
-      }
-    },
     "Failed to clean Docker Scout cache" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Falha ao limpar o cache do Docker Scout"
-          }
-        }
-      }
-    },
-    "Failed to clean NDK %@" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falha ao limpar o NDK %@"
-          }
-        }
-      }
-    },
-    "Failed to clean System Images" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falha ao limpar as System Images"
           }
         }
       }
@@ -3170,6 +3182,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entendi"
+          }
+        }
+      }
+    },
+    "Gradle Cache" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache do Gradle"
+          }
+        }
+      }
+    },
+    "Gradle and Android build caches and old Gradle versions, downloaded again on the next build" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caches de compilação do Gradle e do Android e versões antigas do Gradle, baixados de novo na próxima compilação"
+          }
+        }
+      }
+    },
+    "Gradle is running: its cache was left alone." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Gradle está rodando: o cache dele não foi tocado."
           }
         }
       }
@@ -4389,6 +4431,16 @@
         }
       }
     },
+    "Open MAC-LIMPO to choose which items to remove: this category holds data that can't be recreated." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra o MAC-LIMPO para escolher o que remover: esta categoria guarda dados que não podem ser recriados."
+          }
+        }
+      }
+    },
     "Open MAC-LIMPO to free space, or ask Claude: it can talk to MAC-LIMPO." : {
       "localizations" : {
         "pt-BR" : {
@@ -4910,6 +4962,16 @@
         }
       }
     },
+    "Remove system images no emulator uses and old NDKs no project asks for" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove imagens de sistema que nenhum emulador usa e NDKs antigos que nenhum projeto pede"
+          }
+        }
+      }
+    },
     "Remove unused containers, images, and volumes" : {
       "localizations" : {
         "pt-BR" : {
@@ -4980,6 +5042,16 @@
         }
       }
     },
+    "Review chosen" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar escolhidos"
+          }
+        }
+      }
+    },
     "Review cleanup" : {
       "localizations" : {
         "pt-BR" : {
@@ -5036,6 +5108,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rodar “%@”?"
+          }
+        }
+      }
+    },
+    "Running now: close it first" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligado agora: feche-o antes"
           }
         }
       }
@@ -5682,6 +5764,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O Lixo não é esvaziado — esvazie depois para recuperar esse espaço."
+          }
+        }
+      }
+    },
+    "The apps, accounts and data inside the chosen emulators are lost when the Trash is emptied. Until then, put the .avd folder and the .ini file back to use them again." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os apps, as contas e os dados de dentro dos emuladores escolhidos se perdem quando o Lixo é esvaziado. Até lá, devolva a pasta .avd e o arquivo .ini para voltar a usá-los."
           }
         }
       }
@@ -6483,6 +6575,16 @@
         }
       }
     },
+    "an emulator from another folder may use it" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "um emulador de outra pasta pode estar usando"
+          }
+        }
+      }
+    },
     "and ^[%lld more](inflect: true)" : {
       "localizations" : {
         "pt-BR" : {
@@ -6529,6 +6631,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "cache"
+          }
+        }
+      }
+    },
+    "can't tell what %@ uses" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "não dá para saber o que %@ usa"
           }
         }
       }
@@ -6743,12 +6855,58 @@
         }
       }
     },
+    "the emulators folder can't be read" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "não deu para ler a pasta dos emuladores"
+          }
+        }
+      }
+    },
     "untouched for %lld days" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "sem mexer há %lld dias"
+          }
+        }
+      }
+    },
+    "used %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usado %@"
+          }
+        }
+      }
+    },
+    "used by %@" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "em uso por %@"
+          }
+        }
+      }
+    },
+    "used by %@ and %lld more" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "used by %1$@ and %2$lld more"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "em uso por %1$@ e mais %2$lld"
           }
         }
       }

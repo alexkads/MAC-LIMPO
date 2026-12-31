@@ -118,6 +118,7 @@ struct ScanStorageIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let results = await IntentSupport.scanAll()
+            .filter { !$0.category.requiresItemChoice }
         let total = ScanResult.totalEstimatedSize(results)
         let size = FileSystemHelper.shared.formatBytes(total)
         let categories = results.filter { $0.estimatedSize > 0 }.count
@@ -205,6 +206,7 @@ struct CleanCategoryIntent: AppIntent {
         guard let kind = category.category, let service = CleaningServiceRegistry.shared.services[kind] else {
             throw IntentError.unknownCategory
         }
+        guard !kind.requiresItemChoice else { throw IntentError.needsItemChoice }
         let estimate = await service.scanOffPool(progress: nil).estimatedSize
         let size = FileSystemHelper.shared.formatBytes(estimate)
         try await requestConfirmation(
@@ -301,10 +303,13 @@ struct OpenDiskXRayIntent: AppIntent {
 
 enum IntentError: Error, CustomLocalizedStringResourceConvertible {
     case unknownCategory
+    /// Emuladores do Android: a escolha é um a um, no app.
+    case needsItemChoice
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .unknownCategory: "This cleaning category isn't available."
+        case .needsItemChoice: "Open MAC-LIMPO to choose which items to remove: this category holds data that can't be recreated."
         }
     }
 }

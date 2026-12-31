@@ -18,7 +18,8 @@ struct ReviewScreen: View {
         let total = viewModel.total(of: selected)
         let toTrash = viewModel.total(of: selected.filter { $0.removal == .trash })
         let dockerWipe = cleaningOptions.dockerFullCleanup && selected.contains(.docker)
-        let alwaysReviews = selected.contains(.trash) || dockerWipe
+        let itemChoice = selected.contains(where: \.requiresItemChoice)
+        let alwaysReviews = selected.contains(.trash) || dockerWipe || itemChoice
 
         VStack(spacing: 0) {
             PopoverBackBar(title: "Review cleanup") { viewModel.screen = .home }
@@ -58,6 +59,16 @@ struct ReviewScreen: View {
                             Text("All containers are stopped and removed, along with all images and volumes — databases included.")
                                 .font(.system(size: 12))
                                 .foregroundStyle(style.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 12)
+                    }
+
+                    if itemChoice {
+                        PopoverCallout(icon: "exclamationmark.triangle.fill", tint: style.warning) {
+                            Text(CleaningCategory.androidEmulatorsWarning)
+                                .font(.system(size: 12))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.horizontal, 12)
@@ -143,8 +154,8 @@ struct ReviewScreen: View {
 
     private func row(_ category: CleaningCategory) -> some View {
         let on = viewModel.reviewSelection.contains(category)
-        let result = viewModel.scanResults[category]
-        let detail = (result?.pathSizes.count ?? 0) > 0
+        let result = viewModel.reviewed(category)
+        let detail = category.requiresItemChoice ? (result?.items ?? []).joined(separator: ", ") : (result?.pathSizes.count ?? 0) > 0
             ? inflected("^[\(result?.pathSizes.count ?? 0) folders](inflect: true)")
             : category.description
         return Button {
@@ -158,7 +169,7 @@ struct ReviewScreen: View {
                     Text(detail).font(.system(size: 11.5)).foregroundStyle(style.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 6)
-                Text(Bytes.text(viewModel.size(of: category)))
+                Text(Bytes.text(result?.estimatedSize ?? 0))
                     .font(.system(size: 13, weight: .semibold))
                     .monospacedDigit()
             }

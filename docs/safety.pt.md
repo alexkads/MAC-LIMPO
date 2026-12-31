@@ -26,6 +26,10 @@ O MAC-LIMPO remove **caches, saídas de compilação, logs e arquivos temporári
   `node-modules`, `next-cache`).
 - Remover as toolchains que você usa: ficam a padrão do rustup, as de `rustup override` e as de canal
   (stable/beta/nightly), o alias `default` do nvm e o Node mais novo de cada versão principal.
+- Remover um **emulador do Android** por conta própria: eles guardam contas e dados, então ficam fora do *Clean All*, dos
+  Atalhos e dos agentes de IA. Você marca um a um, eles só vão para a Lixeira, e um emulador ligado não pode ser
+  escolhido. As imagens de sistema usadas por um emulador e os NDKs que um projeto pede também ficam.
+- Mexer no cache do Gradle enquanto o Gradle está rodando.
 - Remover um `target/` do Cargo enquanto um build está rodando.
 - Apagar os **Archives** do Xcode (os dSYMs das versões que você publicou) ou a configuração do SwiftPM.
 - Levar uma pasta `build/` ou `dist/` sem prova de que uma ferramenta de build a criou: projeto Gradle ou

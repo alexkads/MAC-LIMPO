@@ -13,7 +13,9 @@ struct HomeScreen: View {
     @Environment(\.popoverStyle) private var style
     @State private var query = ""
     @State private var group: CleaningGroup?
-    @State private var expanded: CleaningCategory?
+    /// `MACLIMPO_POPOVER_EXPAND=<rawValue>` abre uma linha, para os retratos.
+    @State private var expanded = ProcessInfo.processInfo.environment["MACLIMPO_POPOVER_EXPAND"]
+        .flatMap(CleaningCategory.init(rawValue:))
     @State private var showsEmpty = false
     @State private var insight: String?
     @State private var isGeneratingInsight = false
@@ -127,7 +129,7 @@ struct HomeScreen: View {
 
     private var hero: some View {
         let total = viewModel.cleanableTotal
-        let count = viewModel.cleanable.count
+        let count = viewModel.bulkCleanable.count
         let first = viewModel.isFirstScan
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .lastTextBaseline) {
@@ -189,7 +191,7 @@ struct HomeScreen: View {
     /// A dica: o que pesa mais. Apple Intelligence troca por uma análise local.
     @ViewBuilder
     private var tip: some View {
-        if let biggest = viewModel.cleanable.first, viewModel.cleanableTotal > 0 {
+        if let biggest = viewModel.bulkCleanable.first, viewModel.cleanableTotal > 0 {
             let share = Double(viewModel.size(of: biggest)) / Double(viewModel.cleanableTotal)
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "sparkles")
@@ -363,12 +365,16 @@ struct HomeScreen: View {
                 ForEach(Array(inUse.enumerated()), id: \.element) { index, category in
                     if index > 0 { Divider().overlay(style.separator) }
                     let result = viewModel.scanResults[category]
+                    let kept = result?.keptItems ?? []
                     HStack(spacing: 11) {
                         CategoryTile(category: category)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(highlighted(category.displayName, trimmedQuery, color: style.accent.opacity(0.3)))
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Kept on purpose · comes back on its own when it's free")
+                            // Um item só: o motivo cabe na linha. Mais de um, na dica.
+                            Text(kept.count == 1
+                                ? kept[0]
+                                : String(localized: "Kept on purpose · comes back on its own when it's free"))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(style.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -554,7 +560,9 @@ private struct CleanableRow: View {
         let paths = (result?.pathSizes ?? [:]).sorted { $0.value > $1.value }
         let home = NSHomeDirectory()
         return VStack(alignment: .leading, spacing: 7) {
-            if !paths.isEmpty {
+            if category.requiresItemChoice {
+                ForEach(result?.choices ?? []) { choiceRow($0, busy: busy) }
+            } else if !paths.isEmpty {
                 ForEach(paths.prefix(4), id: \.key) { path, size in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path)
@@ -576,7 +584,8 @@ private struct CleanableRow: View {
                     Text(item).font(.system(size: 11.5)).foregroundStyle(style.secondary).lineLimit(2)
                 }
             }
-            if let kept = result?.keptSummary {
+            // Nas de escolha, o motivo já está na linha de cada item.
+            if !category.requiresItemChoice, let kept = result?.keptSummary {
                 Label(kept, systemImage: "info.circle")
                     .font(.system(size: 11.5))
                     .foregroundStyle(style.secondary)
@@ -585,13 +594,39 @@ private struct CleanableRow: View {
             HStack(spacing: 8) {
                 RemovalBadge(category: category)
                 Spacer(minLength: 0)
-                Button("Clean only this") { viewModel.reviewOne(category) }
+                Button(category.requiresItemChoice ? "Review chosen" : "Clean only this") { viewModel.reviewOne(category) }
                     .popoverControlButton(style)
                     .controlSize(.small)
-                    .disabled(busy)
+                    .disabled(busy || (category.requiresItemChoice && viewModel.total(of: [category]) == 0))
             }
             .padding(.top, 3)
         }
+    }
+
+    private func choiceRow(_ choice: CleaningChoice, busy: Bool) -> some View {
+        let on = viewModel.chosenItems.contains(choice.id)
+        let blocked = choice.blockedReason != nil
+        return Button {
+            viewModel.toggleChoice(choice)
+        } label: {
+            HStack(spacing: 9) {
+                PopoverCheckbox(isOn: on, size: 16)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(choice.name).font(.system(size: 12, weight: .semibold))
+                    Text(choice.blockedReason ?? choice.detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(blocked ? style.warning : style.secondary)
+                }
+                Spacer(minLength: 6)
+                Text(Bytes.text(choice.size)).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(style.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(blocked || busy)
+        .help(choice.id)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

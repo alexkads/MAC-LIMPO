@@ -1,210 +1,113 @@
 import Foundation
+import Synchronization
 
-class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
+/// O que ninguém usa dentro do Android SDK: imagens de sistema sem emulador e
+/// NDKs antigos que nenhum projeto pede. O SDK Manager baixa de novo. O que está
+/// em uso aparece como guardado, com o nome de quem usa, fora do total.
+///
+/// Nunca saem: platform-tools (adb), build-tools, platforms, o NDK mais novo.
+/// Os emuladores são da categoria Android Emulators e o Gradle, da Gradle Cache.
+final class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecked Sendable {
     let category: CleaningCategory = .androidSDK
 
-    /// Caminhos do Android SDK que podem ser limpos com segurança
-    private let androidPaths = [
-        // Emuladores antigos - podem ser recriados
-        "~/Library/Android/sdk/system-images",
+    private let fixedEnvironment: AndroidEnvironment?
+    private let fixedRoots: [String]?
+    private let commands: @Sendable () -> [String]?
 
-        // Cache do Gradle (builds Android)
-        "~/.gradle/caches",
-        "~/.gradle/daemon",
-        "~/.gradle/wrapper/dists",
-
-        // Android build cache
-        "~/.android/build-cache",
-        "~/.android/cache",
-
-        // AVD (Android Virtual Device) - emuladores
-        "~/.android/avd"
-    ]
-
-    // Caminhos que NÃO devemos limpar (essenciais)
-    // ~/Library/Android/sdk/platform-tools (adb, fastboot)
-    // ~/Library/Android/sdk/build-tools (compilação)
-    // ~/Library/Android/sdk/platforms (SDKs)
-
-    func scan(progress _: (@Sendable (String) -> Void)?) async -> ScanResult {
-        var totalSize: Int64 = 0
-        var items: [String] = []
-
-        logger.log("Iniciando escaneamento do Android SDK", level: .info)
-
-        // Mede os cinco grupos em paralelo (`async let`); dentro de cada grupo
-        // os paths também são medidos em paralelo, limitados pelo duGate global.
-        let systemImagesPath = fileHelper.expandPath("~/Library/Android/sdk/system-images")
-        let avdPath = fileHelper.expandPath("~/.android/avd")
-        let ndkPath = fileHelper.expandPath("~/Library/Android/sdk/ndk")
-        let oldNdks = Self.oldNdkVersions(atPath: ndkPath)
-
-        let groups = [
-            [systemImagesPath], [avdPath],
-            ["~/.gradle/caches", "~/.gradle/daemon", "~/.gradle/wrapper/dists"].map(fileHelper.expandPath),
-            ["~/.android/build-cache", "~/.android/cache"].map(fileHelper.expandPath),
-            oldNdks.map { (ndkPath as NSString).appendingPathComponent($0) }
-        ]
-        let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: groups.flatMap { $0 })
-        let totals = groups.map { paths in paths.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) } }
-
-        // System Images (emuladores)
-        let systemImagesSize = totals[0]
-        if systemImagesSize > 0 {
-            totalSize += systemImagesSize
-            let images = countSystemImages(at: systemImagesPath)
-            items.append("System Images (\(images) imagens): \(fileHelper.formatBytes(systemImagesSize))")
-            logger.log("System Images: \(fileHelper.formatBytes(systemImagesSize)) - \(images) imagens", level: .debug)
-        }
-
-        // AVDs (emuladores criados)
-        let avdSize = totals[1]
-        if avdSize > 0 {
-            totalSize += avdSize
-            let avdCount = countAVDs(at: avdPath)
-            items.append("AVDs (\(avdCount) emuladores): \(fileHelper.formatBytes(avdSize))")
-            logger.log("AVDs: \(fileHelper.formatBytes(avdSize)) - \(avdCount) emuladores", level: .debug)
-        }
-
-        // Gradle caches
-        let gradleSize = totals[2]
-        if gradleSize > 0 {
-            totalSize += gradleSize
-            items.append("Gradle Cache: \(fileHelper.formatBytes(gradleSize))")
-            logger.log("Gradle Cache: \(fileHelper.formatBytes(gradleSize))", level: .debug)
-        }
-
-        // Android build cache
-        let androidCacheSize = totals[3]
-        if androidCacheSize > 0 {
-            totalSize += androidCacheSize
-            items.append("Android Build Cache: \(fileHelper.formatBytes(androidCacheSize))")
-            logger.log("Android Build Cache: \(fileHelper.formatBytes(androidCacheSize))", level: .debug)
-        }
-
-        // NDKs antigos (a versão mais nova fica; as demais o SDK Manager re-baixa)
-        let ndkSize = totals[4]
-        if ndkSize > 0 {
-            totalSize += ndkSize
-            items.append("Old NDKs (\(oldNdks.joined(separator: ", "))): \(fileHelper.formatBytes(ndkSize))")
-            logger.log("NDKs antigos: \(fileHelper.formatBytes(ndkSize))", level: .debug)
-        }
-
-        logger.log("Escaneamento Android SDK concluído: \(fileHelper.formatBytes(totalSize))", level: .info)
-
-        return ScanResult(
-            category: category,
-            estimatedSize: totalSize,
-            itemCount: items.count,
-            items: items,
-            pathSizes: sizes
-        )
+    init(environment: AndroidEnvironment? = nil, projectRoots: [String]? = nil,
+         commands: @escaping @Sendable () -> [String]? = RunningProcesses.commands) {
+        fixedEnvironment = environment
+        fixedRoots = projectRoots
+        self.commands = commands
     }
 
-    func clean() async -> CleaningResult {
-        var bytesRemoved: Int64 = 0
-        var filesRemoved = 0
-        var errors: [String] = []
-
-        logger.log("Iniciando limpeza do Android SDK", level: .info)
-        let startTime = Date()
-
-        // Limpar System Images (emuladores - podem ser baixados novamente)
-        let systemImagesPath = fileHelper.expandPath("~/Library/Android/sdk/system-images")
-        if fileHelper.fileExists(atPath: systemImagesPath) {
-            let size = await fileHelper.sizeOfDirectoryAsync(atPath: systemImagesPath)
-            do {
-                try fileHelper.removeItem(atPath: systemImagesPath)
-                bytesRemoved += size
-                filesRemoved += 1
-                logger.log("Removido System Images: \(fileHelper.formatBytes(size))", level: .debug)
-            } catch {
-                errors.append(String(localized: "Failed to clean System Images"))
-                logger.log("Falha ao remover System Images: \(error.localizedDescription)", level: .error)
-            }
-        }
-
-        // Limpar AVDs (emuladores criados)
-        let avdPath = fileHelper.expandPath("~/.android/avd")
-        if fileHelper.fileExists(atPath: avdPath) {
-            let size = await fileHelper.sizeOfDirectoryAsync(atPath: avdPath)
-            do {
-                try fileHelper.removeItem(atPath: avdPath)
-                bytesRemoved += size
-                filesRemoved += 1
-                logger.log("Removido AVDs: \(fileHelper.formatBytes(size))", level: .debug)
-            } catch {
-                errors.append(String(localized: "Failed to clean AVDs"))
-                logger.log("Falha ao remover AVDs: \(error.localizedDescription)", level: .error)
-            }
-        }
-
-        // Limpar Gradle caches (seguros de limpar, serão recriados)
-        let gradlePaths = ["~/.gradle/caches", "~/.gradle/daemon"]
-        for path in gradlePaths {
-            let expandedPath = fileHelper.expandPath(path)
-            if fileHelper.fileExists(atPath: expandedPath) {
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                do {
-                    try fileHelper.removeItem(atPath: expandedPath)
-                    bytesRemoved += size
-                    filesRemoved += 1
-                    logger.log("Removido Gradle: \(path) (\(fileHelper.formatBytes(size)))", level: .debug)
-                } catch {
-                    errors.append(String(localized: "Failed to clean \(path)"))
-                }
-            }
-        }
-
-        // Limpar Android build cache
-        let androidCachePaths = ["~/.android/build-cache", "~/.android/cache"]
-        for path in androidCachePaths {
-            let expandedPath = fileHelper.expandPath(path)
-            if fileHelper.fileExists(atPath: expandedPath) {
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: expandedPath)
-                do {
-                    try fileHelper.removeItem(atPath: expandedPath)
-                    bytesRemoved += size
-                    filesRemoved += 1
-                    logger.log("Removido Android cache: \(path) (\(fileHelper.formatBytes(size)))", level: .debug)
-                } catch {
-                    // Ignorar
-                }
-            }
-        }
-
-        // Limpar wrapper/dists antigos do Gradle (versões antigas)
-        await cleanOldGradleDistributions(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
-
-        // Limpar NDKs antigos (mantém a versão mais nova)
-        await cleanOldNdks(bytesRemoved: &bytesRemoved, filesRemoved: &filesRemoved, errors: &errors)
-
-        let executionTime = Date().timeIntervalSince(startTime)
-        logger.log("Limpeza Android SDK concluída: \(fileHelper.formatBytes(bytesRemoved)) liberados", level: .info)
-
-        return CleaningResult(
-            category: category,
-            bytesRemoved: bytesRemoved,
-            filesRemoved: filesRemoved,
-            errors: errors,
-            executionTime: executionTime,
-            success: errors.isEmpty
-        )
+    /// Uma imagem ou NDK e, se fica, por quê.
+    struct Item: Equatable {
+        let label: String
+        let path: String
+        let keep: String?
     }
 
-    private func cleanOldNdks(bytesRemoved: inout Int64, filesRemoved: inout Int, errors: inout [String]) async {
-        let ndkPath = fileHelper.expandPath("~/Library/Android/sdk/ndk")
-        for version in Self.oldNdkVersions(atPath: ndkPath) {
-            let versionPath = (ndkPath as NSString).appendingPathComponent(version)
-            let size = await fileHelper.sizeOfDirectoryAsync(atPath: versionPath)
-            do {
-                try fileHelper.removeItem(atPath: versionPath)
-                bytesRemoved += size
-                filesRemoved += 1
-                logger.log("Removido NDK antigo: \(version) (\(fileHelper.formatBytes(size)))", level: .debug)
-            } catch {
-                errors.append(String(localized: "Failed to clean NDK \(version)"))
+    /// A lista única do scan e do `clean`.
+    func items() -> [Item] {
+        let environment = fixedEnvironment ?? .current()
+        return images(environment) + ndks(environment)
+    }
+
+    // MARK: - Imagens de sistema
+
+    private func images(_ environment: AndroidEnvironment) -> [Item] {
+        let paths = Self.systemImages(sdk: environment.sdk)
+        guard !paths.isEmpty else { return [] }
+        let devices = AndroidVirtualDevice.all(in: environment.avdHomes, sdk: environment.sdk)
+
+        // Sem saber o que cada emulador usa, nenhuma imagem sai: pasta ilegível,
+        // `config.ini` quebrado ou um emulador ligado que não está nas pastas conhecidas.
+        var unknown: String?
+        if let devices {
+            if let broken = devices.first(where: \.systemImages.isEmpty) {
+                unknown = String(localized: "can't tell what \(broken.displayName) uses")
+            } else {
+                let known = Set(devices.map { $0.name.lowercased() })
+                let running = commands().map(AndroidVirtualDevice.runningNames)
+                if running.map({ !$0.isSubset(of: known) }) ?? true {
+                    unknown = String(localized: "an emulator from another folder may use it")
+                }
             }
+        } else {
+            unknown = String(localized: "the emulators folder can't be read")
+        }
+
+        return paths.map { path in
+            let canonical = ProjectRoots.canonical(path)
+            let users = (devices ?? []).filter { device in
+                device.systemImages.map(ProjectRoots.canonical).contains {
+                    ScanResult.containsPath($0, in: canonical) || ScanResult.containsPath(canonical, in: $0)
+                }
+            }
+            let relative = path.dropFirst((environment.sdk as NSString).appendingPathComponent("system-images").count + 1)
+            return Item(
+                label: "System image \(relative)",
+                path: path,
+                keep: users.isEmpty ? unknown : Self.usedBy(users.map(\.displayName))
+            )
+        }
+    }
+
+    /// `system-images/<android-N>/<variante>/<abi>`; as antigas não têm variante.
+    static func systemImages(sdk: String) -> [String] {
+        let fm = FileManager.default
+        func folders(_ path: String) -> [String] {
+            ((try? fm.contentsOfDirectory(atPath: path)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
+                .map { (path as NSString).appendingPathComponent($0) }
+                .filter {
+                    (try? fm.attributesOfItem(atPath: $0))?[.type] as? FileAttributeType == .typeDirectory
+                }
+        }
+        return folders((sdk as NSString).appendingPathComponent("system-images")).flatMap { platform in
+            folders(platform).flatMap { variant -> [String] in
+                let isImage = ["system.img", "source.properties"].contains {
+                    fm.fileExists(atPath: (variant as NSString).appendingPathComponent($0))
+                }
+                return isImage ? [variant] : folders(variant)
+            }
+        }
+    }
+
+    // MARK: - NDKs
+
+    private func ndks(_ environment: AndroidEnvironment) -> [Item] {
+        let folder = (environment.sdk as NSString).appendingPathComponent("ndk")
+        let old = Self.oldNdkVersions(atPath: folder)
+        // Sem NDK antigo não há por que percorrer os projetos.
+        guard !old.isEmpty else { return [] }
+        let users = Self.ndkUsers(of: old, roots: fixedRoots ?? ProjectRoots.current())
+        return old.map { version in
+            Item(
+                label: "NDK \(version)",
+                path: (folder as NSString).appendingPathComponent(version),
+                keep: users[version].map { Self.usedBy($0.sorted()) }
+            )
         }
     }
 
@@ -226,60 +129,153 @@ class AndroidSDKCleaningService: BaseCleaningService, CleaningService, @unchecke
         return versions.filter { $0 != newest }.sorted()
     }
 
-    private func countSystemImages(at path: String) -> Int {
-        var count = 0
-        let contents = fileHelper.contentsOfDirectory(atPath: path)
-        for dir in contents {
-            let subPath = (path as NSString).appendingPathComponent(dir)
-            let subContents = fileHelper.contentsOfDirectory(atPath: subPath)
-            count += subContents.count
+    /// Pastas que não guardam a configuração de um projeto.
+    private static let skippedFolders: Set<String> = ["node_modules", "build", "Pods", "target", "dist", "DerivedData"]
+    /// Pastas ocultas onde ferramentas guardam worktrees.
+    private static let worktreeHolders: Set<String> = [".claude", ".codex", ".cursor", ".worktrees"]
+
+    /// Quais projetos de `roots` pedem cada versão. Procura o número da versão, e
+    /// não só `ndkVersion = "…"`: ele também mora no catálogo de versões, no
+    /// `gradle.properties`, no `buildSrc` e, em projeto Flutter ou React Native,
+    /// dentro do próprio framework.
+    static func ndkUsers(of versions: [String], roots: [String]) -> [String: Set<String>] {
+        let users = Mutex<[String: Set<String>]>([:])
+        let flutterProjects = Mutex<Set<String>>([])
+        let flutterSDKs = Mutex<Set<String>>([])
+
+        @Sendable func matches(_ text: String) -> [String] { versions.filter(text.contains) }
+        @Sendable func record(_ found: [String], _ project: String) {
+            guard !found.isEmpty else { return }
+            users.withLock { users in found.forEach { users[$0, default: []].insert(project) } }
         }
-        return count
-    }
 
-    private func countAVDs(at path: String) -> Int {
-        let contents = fileHelper.contentsOfDirectory(atPath: path)
-        return contents.filter { $0.hasSuffix(".avd") }.count
-    }
-
-    private func cleanOldGradleDistributions(
-        bytesRemoved: inout Int64,
-        filesRemoved: inout Int,
-        errors _: inout [String]
-    ) async {
-        let distsPath = fileHelper.expandPath("~/.gradle/wrapper/dists")
-        guard fileHelper.fileExists(atPath: distsPath) else { return }
-
-        let contents = fileHelper.contentsOfDirectory(atPath: distsPath)
-        var versions: [(name: String, path: String, modDate: Date)] = []
-
-        for dir in contents {
-            let fullPath = (distsPath as NSString).appendingPathComponent(dir)
-            if let attrs = try? FileManager.default.attributesOfItem(atPath: fullPath),
-               let modDate = attrs[.modificationDate] as? Date
-            {
-                versions.append((dir, fullPath, modDate))
+        for root in roots {
+            ParallelTreeWalker.walk(root) { directory, entries in
+                for entry in entries where entry.kind == .file && isGradleSource(entry.name, in: directory) {
+                    let path = (directory as NSString).appendingPathComponent(entry.name)
+                    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+                    record(matches(text), projectName(of: directory, root: root))
+                    if text.contains("flutter.ndkVersion") {
+                        flutterProjects.withLock { _ = $0.insert(projectName(of: directory, root: root)) }
+                    }
+                    if entry.name == "local.properties",
+                       let sdk = AndroidVirtualDevice.properties(atPath: path)["flutter.sdk"] {
+                        flutterSDKs.withLock { _ = $0.insert(sdk) }
+                    }
+                }
+                // Modelos do React Native e do Expo leem a versão daqui.
+                if entries.contains(where: { $0.name == "package.json" }) {
+                    let catalog = (directory as NSString).appendingPathComponent("node_modules/react-native/gradle/libs.versions.toml")
+                    if let text = try? String(contentsOfFile: catalog, encoding: .utf8) {
+                        record(matches(text), projectName(of: directory, root: root))
+                    }
+                }
+                return entries.filter { entry in
+                    guard entry.kind == .directory, !skippedFolders.contains(entry.name) else { return false }
+                    return !entry.name.hasPrefix(".") || worktreeHolders.contains(entry.name)
+                }.map { (directory as NSString).appendingPathComponent($0.name) }
             }
         }
 
-        // Ordenar por data e manter apenas as 2 versões mais recentes
-        let sorted = versions.sorted { $0.modDate > $1.modDate }
-        if sorted.count > 2 {
-            for i in 2 ..< sorted.count {
-                let version = sorted[i]
-                let size = await fileHelper.sizeOfDirectoryAsync(atPath: version.path)
-                do {
-                    try fileHelper.removeItem(atPath: version.path)
-                    bytesRemoved += size
-                    filesRemoved += 1
-                    logger.log(
-                        "Removido Gradle dist antigo: \(version.name) (\(fileHelper.formatBytes(size)))",
-                        level: .debug
-                    )
-                } catch {
-                    // Ignorar
+        let projects = flutterProjects.withLock { $0 }
+        if !projects.isEmpty {
+            if let flutter = ToolPaths.shared.which("flutter") {
+                let binary = URL(fileURLWithPath: flutter).resolvingSymlinksInPath()
+                flutterSDKs.withLock { _ = $0.insert(binary.deletingLastPathComponent().deletingLastPathComponent().path) }
+            }
+            for sdk in flutterSDKs.withLock({ $0 }) {
+                for file in [
+                    "src/main/kotlin/FlutterExtension.kt", "src/main/groovy/flutter.groovy", "flutter.gradle"
+                ] {
+                    let path = (sdk as NSString).appendingPathComponent("packages/flutter_tools/gradle/\(file)")
+                    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+                    for project in projects { record(matches(text), project) }
                 }
             }
         }
+        return users.withLock { $0 }
+    }
+
+    private static func isGradleSource(_ name: String, in directory: String) -> Bool {
+        if name.hasSuffix(".gradle") || name.hasSuffix(".gradle.kts") || name.hasSuffix(".versions.toml") { return true }
+        if name == "gradle.properties" || name == "local.properties" { return true }
+        return [".kt", ".java", ".groovy"].contains(where: name.hasSuffix)
+            && ["/buildSrc/", "/build-logic/"].contains(where: (directory + "/").contains)
+    }
+
+    /// O nome do repositório; sem git, o da pasta mais alta com manifesto.
+    static func projectName(of directory: String, root: String) -> String {
+        let fm = FileManager.default
+        func has(_ names: [String], _ folder: String) -> Bool {
+            names.contains { fm.fileExists(atPath: (folder as NSString).appendingPathComponent($0)) }
+        }
+        var folder = directory
+        var best = directory
+        while ScanResult.containsPath(folder, in: root) {
+            if has([".git"], folder) { best = folder; break }
+            if has(["settings.gradle", "settings.gradle.kts", "package.json", "pubspec.yaml"], folder) { best = folder }
+            folder = (folder as NSString).deletingLastPathComponent
+        }
+        return (best as NSString).lastPathComponent
+    }
+
+    static func usedBy(_ names: [String]) -> String {
+        let shown = names.prefix(3).joined(separator: ", ")
+        return names.count > 3
+            ? String(localized: "used by \(shown) and \(names.count - 3) more")
+            : String(localized: "used by \(shown)")
+    }
+
+    // MARK: - CleaningService
+
+    func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
+        progress?(String(localized: "Scanning \(category.displayName)…"))
+        let items = await runBlocking { self.items() }
+        let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: items.map(\.path))
+        let measured = items.map { (item: $0, size: sizes[$0.path] ?? 0) }
+            .filter { $0.size > 0 }
+            .sorted { $0.size > $1.size }
+        let unused = measured.filter { $0.item.keep == nil }
+        let kept = measured.filter { $0.item.keep != nil }
+
+        var result = ScanResult(
+            category: category,
+            estimatedSize: unused.reduce(0) { $0 + $1.size },
+            itemCount: unused.count,
+            items: unused.map { "\($0.item.label) (\(fileHelper.formatBytes($0.size)))" },
+            pathSizes: Dictionary(unused.map { ($0.item.path, $0.size) }, uniquingKeysWith: max)
+        )
+        result.keptSize = kept.reduce(0) { $0 + $1.size }
+        result.keptItems = kept.map { "\($0.item.label) (\(fileHelper.formatBytes($0.size))) — \($0.item.keep ?? "")" }
+        return result
+    }
+
+    func clean() async -> CleaningResult {
+        let startTime = Date()
+        var bytesRemoved: Int64 = 0
+        var filesRemoved = 0
+        var errors: [String] = []
+
+        // Refeito na hora: um emulador ou projeto novo pode ter passado a usar.
+        for item in await runBlocking({ self.items() }) where item.keep == nil {
+            let size = await fileHelper.sizeOfDirectoryAsync(atPath: item.path)
+            do {
+                try fileHelper.removeItem(atPath: item.path)
+                bytesRemoved += size
+                filesRemoved += 1
+                logger.log("Removido do Android SDK: \(item.path) (\(fileHelper.formatBytes(size)))", level: .info)
+            } catch {
+                errors.append(String(localized: "Failed to clean \(item.label)"))
+                logger.log("Falha ao remover \(item.path): \(error.localizedDescription)", level: .error)
+            }
+        }
+        return CleaningResult(
+            category: category,
+            bytesRemoved: bytesRemoved,
+            filesRemoved: filesRemoved,
+            errors: errors,
+            executionTime: Date().timeIntervalSince(startTime),
+            success: errors.isEmpty
+        )
     }
 }

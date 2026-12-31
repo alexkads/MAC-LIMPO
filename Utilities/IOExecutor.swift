@@ -52,4 +52,12 @@ extension CleaningService {
         defer { Signposts.cleaning.endInterval("clean", state) }
         return await withTaskExecutorPreference(IOExecutor.shared) { await clean() }
     }
+
+    /// Como `cleanOffPool()`; nas categorias de escolha, só os itens de `choices`.
+    func cleanOffPool(choices: Set<String>) async -> CleaningResult {
+        guard let service = self as? any ItemChoosingService else { return await cleanOffPool() }
+        let state = Signposts.cleaning.beginInterval("clean", id: Signposts.cleaning.makeSignpostID(), "\(category.rawValue)")
+        defer { Signposts.cleaning.endInterval("clean", state) }
+        return await withTaskExecutorPreference(IOExecutor.shared) { await service.clean(only: choices) }
+    }
 }

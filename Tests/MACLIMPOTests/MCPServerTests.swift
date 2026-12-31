@@ -61,6 +61,8 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(missing["isError"] as? Bool, true)
         let trash = try await call("clean", #"{"categories":["Trash Bin"]}"#)
         XCTAssertEqual(trash["isError"] as? Bool, true)
+        let emulators = try await call("clean", #"{"categories":["gradleCache","androidEmulators"]}"#)
+        XCTAssertEqual(emulators["isError"] as? Bool, true, "emulators are chosen one by one in the app")
         let unknown = try await call("clean", #"{"categories":["everything"]}"#)
         XCTAssertEqual(unknown["isError"] as? Bool, true)
     }
