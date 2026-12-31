@@ -30,6 +30,18 @@ final class AndroidCleaningServicesTests: XCTestCase {
         try (text.map { Data($0.utf8) } ?? Data(count: 8192)).write(to: url)
     }
 
+    private func emulator(_ arguments: String...) -> RunningProcess {
+        RunningProcess(executable: "/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64", arguments: ["qemu-system-aarch64"] + arguments)
+    }
+
+    private func java(_ arguments: String...) -> RunningProcess {
+        RunningProcess(executable: "/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java", arguments: ["java"] + arguments)
+    }
+
+    private func script(_ text: String) -> RunningProcess {
+        RunningProcess(executable: "/bin/zsh", arguments: ["/bin/zsh", "-c", text])
+    }
+
     private func makeImage(_ image: String) throws { try write("sdk/system-images/\(image)/system.img") }
 
     private func makeEmulator(_ name: String, image: String, label: String? = nil) throws {
@@ -39,22 +51,22 @@ final class AndroidCleaningServicesTests: XCTestCase {
         try write(".android/avd/\(name).avd/userdata-qemu.img.qcow2")
     }
 
-    private func sdkService(roots: [String] = [], commands: [String]? = []) -> AndroidSDKCleaningService {
-        AndroidSDKCleaningService(environment: environment, projectRoots: roots, commands: { commands })
+    private func sdkService(roots: [String] = [], processes: [RunningProcess]? = []) -> AndroidSDKCleaningService {
+        AndroidSDKCleaningService(environment: environment, projectRoots: roots, processes: { processes })
     }
 
     /// Manda para uma "Lixeira" dentro da pasta do teste.
-    private func emulatorsService(commands: [String]? = []) -> AndroidEmulatorsCleaningService {
+    private func emulatorsService(processes: [RunningProcess]? = []) -> AndroidEmulatorsCleaningService {
         let bin = path("Trash")
-        return AndroidEmulatorsCleaningService(environment: environment, commands: { commands }, trash: { source in
+        return AndroidEmulatorsCleaningService(environment: environment, processes: { processes }, trash: { source in
             let fm = FileManager.default
             try? fm.createDirectory(atPath: bin, withIntermediateDirectories: true)
             return (try? fm.moveItem(atPath: source, toPath: bin + "/" + (source as NSString).lastPathComponent)) != nil
         })
     }
 
-    private func gradleService(_ commands: @escaping @Sendable () -> [String]? = { [] }) -> GradleCacheCleaningService {
-        GradleCacheCleaningService(environment: environment, commands: commands)
+    private func gradleService(_ processes: @escaping @Sendable () -> [RunningProcess]? = { [] }) -> GradleCacheCleaningService {
+        GradleCacheCleaningService(environment: environment, processes: processes)
     }
 
     // MARK: - SDK: imagens de sistema
@@ -85,8 +97,8 @@ final class AndroidCleaningServicesTests: XCTestCase {
         XCTAssertGreaterThan(broken.keptSize, 0)
 
         try fm.removeItem(atPath: path(".android/avd/quebrado.avd"))
-        for commands in [["/x/emulator/qemu/qemu-system-aarch64 -avd de_outra_pasta"], nil] {
-            let scan = await sdkService(commands: commands).scan(progress: nil)
+        for processes in [[emulator("-avd", "de_outra_pasta")], nil] {
+            let scan = await sdkService(processes: processes).scan(progress: nil)
             XCTAssertEqual(scan.estimatedSize, 0)
         }
         let free = await sdkService().scan(progress: nil)
@@ -132,8 +144,54 @@ final class AndroidCleaningServicesTests: XCTestCase {
         try write("Projects/app/android/local.properties", "flutter.sdk=\(path("flutter"))\n")
         try write("flutter/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt",
                   "val ndkVersion: String = \"26.3.11579264\"")
-        let users = AndroidSDKCleaningService.ndkUsers(of: ["26.3.11579264"], roots: [path("Projects")])
-        XCTAssertEqual(users["26.3.11579264"], ["app"])
+        let found = AndroidSDKCleaningService.ndkUsers(of: ["26.3.11579264"], roots: [path("Projects")])
+        XCTAssertEqual(found.users["26.3.11579264"], ["app"])
+        XCTAssertTrue(found.unreadable.isEmpty)
+    }
+
+    /// `cargo ndk` não baixa NDK: script, `.cargo/config.toml` e variável do shell contam.
+    func testNdkChosenByScriptsCargoOrTheShellIsKept() async throws {
+        for version in ["24.0.8215888", "25.1.8937393", "26.1.10909125", "27.1.12297006", "28.2.13676358"] {
+            try write("sdk/ndk/\(version)/source.properties")
+        }
+        try write("Projects/avatar/Cargo.toml", "")
+        try write("Projects/avatar/prova/apk.sh", "ANDROID_NDK_HOME=$(ls -d \"$SDK\"/ndk/27.* | head -1)")
+        try write("Projects/motor/.cargo/config.toml", "linker = \"/sdk/ndk/26.1.10909125/toolchains/bin/clang\"")
+        environment.ndkReferences = ["ANDROID_NDK_HOME": "/sdk/ndk/25.1.8937393"]
+        let scan = await sdkService(roots: [path("Projects")]).scan(progress: nil)
+        XCTAssertEqual(Array(scan.pathSizes.keys), [path("sdk/ndk/24.0.8215888")], "\(scan.keptItems)")
+    }
+
+    func testVersionPrefixMatchesWholeNumbers() {
+        let all = ["2.7.1", "27.0.1", "27.1.2"]
+        XCTAssertEqual(AndroidSDKCleaningService.versions(all, namedIn: "$SDK/ndk/27.*"), ["27.0.1", "27.1.2"])
+        XCTAssertEqual(AndroidSDKCleaningService.versions(all, namedIn: "ndk/27.1*"), ["27.1.2"])
+        XCTAssertEqual(AndroidSDKCleaningService.versions(all, namedIn: "ndk/2"), ["2.7.1"])
+        XCTAssertEqual(AndroidSDKCleaningService.versions(all, namedIn: "ndk/$VERSAO"), [])
+    }
+
+    /// Pasta de projetos que não abre não é pasta sem projetos.
+    func testUnreadableProjectFolderKeepsOldNdks() async throws {
+        for version in ["26.1.10909125", "28.2.13676358"] { try write("sdk/ndk/\(version)/source.properties") }
+        try write("Projects/app/build.gradle", "ndkVersion \"26.1.10909125\"")
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: path("Projects"))
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path("Projects")) }
+        let service = sdkService(roots: [path("Projects")])
+        let scan = await service.scan(progress: nil)
+        XCTAssertEqual(scan.estimatedSize, 0)
+        XCTAssertEqual(scan.keptItems.count, 1)
+        _ = await service.clean()
+        XCTAssertTrue(exists("sdk/ndk/26.1.10909125"))
+    }
+
+    /// Shell de login sem resposta: pode haver emulador numa pasta que só ele conhece.
+    func testNothingGoesWhenTheShellCouldNotBeRead() async throws {
+        try makeImage("android-30/default/arm64-v8a")
+        for version in ["26.1.10909125", "28.2.13676358"] { try write("sdk/ndk/\(version)/source.properties") }
+        environment.shellWasRead = false
+        let scan = await sdkService().scan(progress: nil)
+        XCTAssertEqual(scan.estimatedSize, 0)
+        XCTAssertEqual(scan.keptItems.count, 2)
     }
 
     // MARK: - Emuladores
@@ -177,7 +235,7 @@ final class AndroidCleaningServicesTests: XCTestCase {
     /// Sem Lixeira o emulador fica: nunca é apagado de vez.
     func testEmulatorStaysWhenTheTrashRefusesIt() async throws {
         try makeEmulator("m2", image: "android-35/google_apis/arm64-v8a")
-        let service = AndroidEmulatorsCleaningService(environment: environment, commands: { [] }, trash: { _ in false })
+        let service = AndroidEmulatorsCleaningService(environment: environment, processes: { [] }, trash: { _ in false })
         let result = await service.clean(only: [path(".android/avd/m2.avd")])
         XCTAssertFalse(result.success)
         XCTAssertEqual(result.bytesRemoved, 0)
@@ -187,8 +245,8 @@ final class AndroidCleaningServicesTests: XCTestCase {
     func testRunningEmulatorCannotBeChosen() async throws {
         try makeEmulator("m2", image: "android-35/google_apis/arm64-v8a")
         let id = path(".android/avd/m2.avd")
-        for commands in [["/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64 -avd m2 -port 5580"], ["emulator @m2"], nil] {
-            let service = emulatorsService(commands: commands)
+        for processes in [[emulator("-avd", "m2", "-port", "5580")], [emulator("@m2")], nil] {
+            let service = emulatorsService(processes: processes)
             let scan = await service.scan(progress: nil)
             XCTAssertEqual(scan.estimatedSize, 0)
             XCTAssertNotNil(scan.choices.first?.blockedReason)
@@ -245,9 +303,9 @@ final class AndroidCleaningServicesTests: XCTestCase {
 
     func testRunningGradleKeepsItsCache() async throws {
         try makeGradle()
-        let daemon = "/Library/Java/zulu-17.jdk/Contents/Home/bin/java -Xmx2g org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.1"
-        for commands in [[daemon], nil] {
-            let service = gradleService { commands }
+        let daemon = java("-Xmx2g", "org.gradle.launcher.daemon.bootstrap.GradleDaemon", "9.1")
+        for processes in [[daemon], nil] {
+            let service = gradleService { processes }
             let scan = await service.scan(progress: nil)
             XCTAssertEqual(scan.estimatedSize, 0)
             XCTAssertGreaterThan(scan.keptSize, 0)
@@ -259,13 +317,39 @@ final class AndroidCleaningServicesTests: XCTestCase {
     }
 
     func testOnlyJavaProcessesCountAsGradle() {
-        func running(_ command: String) -> Bool {
-            GradleCacheCleaningService.isGradleRunning(commands: [command], gradleHome: "/Users/a/.gradle")
+        func running(_ process: RunningProcess) -> Bool {
+            GradleCacheCleaningService.isGradleRunning(processes: [process], gradleHome: "/Users/a/.gradle")
         }
-        XCTAssertTrue(running("/x/bin/java -cp /Users/a/.gradle/caches/kotlin.jar org.jetbrains.kotlin.daemon.KotlinCompileDaemon"))
-        XCTAssertTrue(running("/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java -jar gradle/wrapper/gradle-wrapper.jar"))
-        XCTAssertFalse(running("vim /Users/a/.gradle/gradle.properties"))
-        XCTAssertFalse(running("/x/bin/java -jar servidor.jar"))
+        XCTAssertTrue(running(java("-cp", "/Users/a/.gradle/caches/kotlin.jar", "org.jetbrains.kotlin.daemon.KotlinCompileDaemon")))
+        XCTAssertTrue(running(java("-jar", "gradle/wrapper/gradle-wrapper.jar")))
+        XCTAssertFalse(running(java("-jar", "servidor.jar")))
+        XCTAssertFalse(running(RunningProcess(executable: "/usr/bin/vim", arguments: ["vim", "/Users/a/.gradle/gradle.properties"])))
+        XCTAssertFalse(running(script("/x/bin/java -jar gradle-wrapper.jar org.gradle.")), "um script que cita o Gradle não é o Gradle")
+    }
+
+    /// Um agente ou script esperando para abrir o emulador não é o emulador.
+    func testAScriptThatMentionsTheEmulatorIsNotTheEmulator() async throws {
+        try makeImage("android-30/default/arm64-v8a")
+        try makeEmulator("m2", image: "android-35/google_apis/arm64-v8a")
+        let waiting = script("until livre; do sleep 45; done; ~/sdk/emulator/emulator -avd m2 ; emulator -avd $NOME")
+        let emulators = await emulatorsService(processes: [waiting]).scan(progress: nil)
+        XCTAssertNil(emulators.choices.first?.blockedReason)
+        let sdk = await sdkService(processes: [waiting]).scan(progress: nil)
+        XCTAssertGreaterThan(sdk.estimatedSize, 0)
+    }
+
+    /// Lê processos de verdade: argumento com espaço continua um só.
+    func testReadsRealProcessArguments() throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "sleep 20; true", "-avd", "nome com espaço"]
+        try process.run()
+        defer { process.terminate() }
+        let read = try XCTUnwrap(RunningProcess.read(pid: process.processIdentifier))
+        XCTAssertEqual(read.name, "sh")
+        XCTAssertEqual(Array(read.arguments.dropFirst()), process.arguments)
+        XCTAssertTrue(try XCTUnwrap(RunningProcess.all()).contains(read))
+        XCTAssertNil(RunningProcess.parse([1, 0, 0, 0]))
     }
 
     /// Dev Packages limpava o `~/.gradle/caches` sem olhar se o Gradle rodava.

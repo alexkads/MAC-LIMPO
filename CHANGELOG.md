@@ -60,6 +60,9 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 
 ### 🐛 Corrigido
+- **Android SDK não dá como sem uso o que não conseguiu conferir** (#42): o NDK escolhido por script (`ndk/27.*`), pelo `.cargo/config.toml` ou por `ANDROID_NDK_HOME` agora fica — o `cargo ndk` não baixa outro sozinho. Pasta de projetos sem permissão de leitura e shell de login que não responde também guardam tudo, com o motivo.
+- **Emulador e Gradle ligados são reconhecidos pelo processo**, não pelo texto da linha de comando: um script ou agente que só cita `emulator -avd` não bloqueia mais o emulador desligado.
+- **"Em uso agora" abre e mostra cada item guardado com o motivo**, que antes só aparecia ao parar o ponteiro.
 - **Limpar Tudo não apaga mais os emuladores do Android** (#42): a categoria Android SDK removia `~/.android/avd` e todas as imagens de sistema de vez, sem dizer. Emulador agora fica fora do Limpar Tudo, dos Atalhos e dos agentes de IA em qualquer modo, e emulador ligado não pode ser escolhido. App Leftovers também não leva mais o SDK (modo agressivo) enquanto houver emulador.
 - **O cache do Gradle não sai com o Gradle rodando** (#42), e o total mostrado é o que a limpeza libera: antes contava todas as distribuições do wrapper, mas guardava as duas mais novas. Dev Packages não limpa mais o `~/.gradle`.
 - **Xcode Cache não apaga mais `.build` de pacotes SwiftPM** (#31): ele procurava `.build` com `find` em `~/Developer`, `~/Projects` e `~/Documents` e apagava de vez a pasta inteira, com os checkouts editados das dependências, sem mostrar isso no scan. Os produtos do SwiftPM continuam saindo pelo Project Builds, que leva só `debug`/`release` e manda para o Lixo.

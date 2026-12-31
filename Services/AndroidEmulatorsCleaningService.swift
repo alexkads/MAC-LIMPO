@@ -11,14 +11,14 @@ final class AndroidEmulatorsCleaningService: BaseCleaningService, ItemChoosingSe
     let category: CleaningCategory = .androidEmulators
 
     private let fixedEnvironment: AndroidEnvironment?
-    private let commands: @Sendable () -> [String]?
+    private let processes: @Sendable () -> [RunningProcess]?
     private let trash: @Sendable (String) -> Bool
 
     init(environment: AndroidEnvironment? = nil,
-         commands: @escaping @Sendable () -> [String]? = RunningProcesses.commands,
+         processes: @escaping @Sendable () -> [RunningProcess]? = RunningProcess.all,
          trash: @escaping @Sendable (String) -> Bool = { FileSystemHelper.shared.trashItem(atPath: $0) }) {
         fixedEnvironment = environment
-        self.commands = commands
+        self.processes = processes
         self.trash = trash
     }
 
@@ -31,7 +31,7 @@ final class AndroidEmulatorsCleaningService: BaseCleaningService, ItemChoosingSe
     func scan(progress: (@Sendable (String) -> Void)?) async -> ScanResult {
         progress?(String(localized: "Scanning \(category.displayName)…"))
         let devices = devices()
-        let commands = devices.isEmpty ? [] : commands()
+        let processes = devices.isEmpty ? [] : processes()
         let sizes = await fileHelper.sizesOfDirectoriesAsync(atPaths: devices.map(\.path))
         let labels = devices.map(\.displayName)
         let choices = devices.map { device in
@@ -42,7 +42,7 @@ final class AndroidEmulatorsCleaningService: BaseCleaningService, ItemChoosingSe
                 name: repeated ? "\(device.displayName) (\(device.name))" : device.displayName,
                 detail: Self.detail(of: device),
                 size: sizes[device.path] ?? 0,
-                blockedReason: device.isRunning(commands: commands) ? String(localized: "Running now: close it first") : nil
+                blockedReason: device.isRunning(processes: processes) ? String(localized: "Running now: close it first") : nil
             )
         }.sorted { $0.size > $1.size }
 
@@ -87,7 +87,7 @@ final class AndroidEmulatorsCleaningService: BaseCleaningService, ItemChoosingSe
         for device in devices() where ids.contains(device.path) {
             let size = await fileHelper.sizeOfDirectoryAsync(atPath: device.path)
             // Conferido na hora: ele pode ter sido ligado depois do scan.
-            guard !device.isRunning(commands: commands()) else {
+            guard !device.isRunning(processes: processes()) else {
                 errors.append(String(localized: "\(device.displayName) is running: close it first."))
                 continue
             }
