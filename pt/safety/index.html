@@ -854,11 +854,16 @@ simulador, snapshots locais do Time Machine) só rodam no modo <strong>Aggressiv
 </div>
 <h2 id="o-que-ele-nunca-faz">O que ele nunca faz<a class="headerlink" href="#o-que-ele-nunca-faz" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Apagar <strong>volumes de dados</strong> do Docker (bancos, uploads). Ele remove imagens sem uso, build cache, contêineres
-  parados e só os volumes sem uso cujo nome indica um cache reconstruível (por exemplo <code>cargo-target</code>,
+<li>Apagar <strong>volumes de dados</strong> do Docker (bancos, uploads). Ele remove imagens sem uso, build cache
+  e só os volumes sem uso cujo nome indica um cache reconstruível (por exemplo <code>cargo-target</code>,
   <code>node-modules</code>, <code>next-cache</code>).</li>
 <li>Remover as toolchains que você usa: ficam a padrão do rustup, as de <code>rustup override</code> e as de canal
   (stable/beta/nightly), o alias <code>default</code> do nvm e o Node mais novo de cada versão principal.</li>
+<li>Zerar um <strong>simulador do iOS</strong> por conta própria, pelo mesmo motivo dos emuladores do Android: você marca um a um.</li>
+<li>Limpar o Docker de outra máquina, ou remover um <strong>contêiner parado</strong> — o banco pode morar dentro dele —, a menos que
+  você ligue a limpeza total do Docker. Volumes anônimos sem uso, que o próprio Docker trata como descartáveis, saem.</li>
+<li>Levar o que um app aberto ou um processo rodando está usando.</li>
+<li>Remover o armazenamento, os ajustes, o login, o histórico ou o estado do iCloud de um app. Só saem pastas de cache.</li>
 <li>Remover um <strong>emulador do Android</strong> por conta própria: eles guardam contas e dados, então ficam fora do <em>Clean All</em>, dos
   Atalhos e dos agentes de IA. Você marca um a um, eles só vão para a Lixeira, e um emulador ligado não pode ser
   escolhido. As imagens de sistema usadas por um emulador e os NDKs que um projeto pede também ficam.</li>

@@ -609,6 +609,39 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#what-stays-because-it-is-in-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What stays because it is in use
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#docker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ios-simulators" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iOS Simulators
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cargo-home-cargo" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -953,6 +986,39 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#what-stays-because-it-is-in-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What stays because it is in use
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#docker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ios-simulators" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iOS Simulators
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cargo-home-cargo" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1091,7 +1157,7 @@
 </tr>
 <tr>
 <td><strong>Docker</strong></td>
-<td>Remove unused containers, images, and volumes</td>
+<td>Remove unused images, build cache and unused cache volumes (stopped containers stay)</td>
 </tr>
 <tr>
 <td><strong>Expo Cache</strong></td>
@@ -1107,7 +1173,7 @@
 </tr>
 <tr>
 <td><strong>Homebrew</strong></td>
-<td>Clear Homebrew package download cache</td>
+<td>Clear Homebrew downloads, old versions and dependencies nothing uses</td>
 </tr>
 <tr>
 <td><strong>IDE Cache</strong></td>
@@ -1115,7 +1181,7 @@
 </tr>
 <tr>
 <td><strong>iOS Simulators</strong></td>
-<td>Remove old iOS Simulator devices and data</td>
+<td>Simulators with their apps, accounts and data, and old runtimes: you choose which ones to clean (never part of Clean All)</td>
 </tr>
 <tr>
 <td><strong>Kotlin Native</strong></td>
@@ -1182,7 +1248,7 @@
 </tr>
 <tr>
 <td><strong>System Data</strong></td>
-<td>Deep clean system caches and temporary data</td>
+<td>Caches of closed apps and of command-line tools, rebuilt when needed</td>
 </tr>
 <tr>
 <td><strong>Temp Files</strong></td>
@@ -1225,7 +1291,7 @@
 </tr>
 <tr>
 <td><strong>Google Cache</strong></td>
-<td>Clear Chrome regenerable profile caches and old Google Updater versions</td>
+<td>Clear Chrome regenerable profile caches (AI models need aggressive mode)</td>
 </tr>
 <tr>
 <td><strong>Notion Cache</strong></td>
@@ -1248,7 +1314,7 @@
 <tbody>
 <tr>
 <td><strong>Mail Attachments</strong></td>
-<td>Clean old Mail app attachments</td>
+<td>Copies of attachments opened in Mail, untouched for 30+ days</td>
 </tr>
 <tr>
 <td><strong>Messages Attachments</strong></td>
@@ -1337,7 +1403,7 @@ requires a sibling <code>.csproj</code>, <code>.fsproj</code>, or <code>.vbproj<
 <code>Package.swift</code>. Swift checkouts, editable dependencies, and workspace state stay.
 Symbolic links and unrelated hidden folders are skipped. For these new artifacts,
 projects with a running process whose working directory is in that project (or its
-monorepo parent) are skipped. Next.js lock files also prevent cleanup. If process
+monorepo parent) are skipped — <code>node_modules</code> and <code>build</code> included. Next.js lock files also prevent cleanup. If process
 inspection fails, the new artifacts are kept. Eligibility is checked again after
 measurement, before moving items to the Trash. This is a best-effort check; a
 process can start after inspection.</p>
@@ -1346,6 +1412,21 @@ covered by System Data and a dedicated cleaner is counted once. Individual cards
 still show what that category covers. Docker and other tool-reported amounts
 without filesystem paths remain estimates; hard links and APFS clones can also
 make the actual free-space change differ.</p>
+<h3 id="what-stays-because-it-is-in-use">What stays because it is in use<a class="headerlink" href="#what-stays-because-it-is-in-use" title="Permanent link">&para;</a></h3>
+<p>Whatever an open app or a running process uses is kept and listed under <em>In use now</em>
+with the reason: an MCP server started by <code>npx</code> or <code>uvx</code>, a Playwright browser, a Node
+version, the caches of an open app, DerivedData while <code>xcodebuild</code> runs. It is checked
+again right before each removal.</p>
+<h3 id="docker">Docker<a class="headerlink" href="#docker" title="Permanent link">&para;</a></h3>
+<p>Docker is only cleaned on this Mac: when the current context (or <code>DOCKER_HOST</code>) points to
+another machine, nothing is measured or removed there. Stopped containers stay — a
+database created without a named volume lives inside them — and so do networks. Only
+<strong>Docker full cleanup</strong> removes them.</p>
+<h3 id="ios-simulators">iOS Simulators<a class="headerlink" href="#ios-simulators" title="Permanent link">&para;</a></h3>
+<p>Each simulator is a line with its runtime, installed apps and size. Erasing one deletes its
+apps, accounts and data for good, so you tick them one by one; a running simulator can't be
+ticked. Old runtimes are listed too: removing one keeps its simulators, which open again
+after you download it.</p>
 <h3 id="cargo-home-cargo">Cargo home (<code>~/.cargo</code>)<a class="headerlink" href="#cargo-home-cargo" title="Permanent link">&para;</a></h3>
 <p>Cargo/Rust moves to the Trash everything in <code>~/.cargo</code> that Cargo downloads or
 extracts again on its own: <code>registry/cache</code>, <code>registry/index</code>, <code>registry/src</code>

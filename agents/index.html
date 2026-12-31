@@ -1012,7 +1012,7 @@
 <h2 id="safety">Safety<a class="headerlink" href="#safety" title="Permanent link">&para;</a></h2>
 <ul>
 <li>The cleaning tools are marked <em>destructive</em>, so the client asks for your approval before each call.</li>
-<li>There is no "clean everything": <code>clean</code> needs the categories by name. Emptying the Trash, removing Android emulators and Docker full cleanup aren't available to agents.</li>
+<li>There is no "clean everything": <code>clean</code> needs the categories by name. Emptying the Trash, removing Android emulators, erasing iOS simulators and Docker full cleanup aren't available to agents.</li>
 <li><code>clean_project</code> only takes folders proven by the ecosystem's manifest (<code>node_modules</code> next to <code>package.json</code>, <code>.dart_tool</code> next to <code>pubspec.yaml</code>, <code>.gradle</code> next to <code>settings.gradle</code>…), only inside your home folder, and skips projects a process is using — a dev server, the Gradle daemon, the Dart analyzer. The agent itself doesn't count.</li>
 <li>Rust <code>target/</code> folders aren't part of <code>clean_project</code>: the agent runs <code>cargo clean</code>, or cleans the <em>Rust Targets</em> category.</li>
 <li>Clients launch the server under their own permissions: without Full Disk Access for the client, categories in protected folders are skipped instead of prompting.</li>

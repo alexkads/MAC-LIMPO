@@ -1012,7 +1012,7 @@
 <h2 id="seguranca">Segurança<a class="headerlink" href="#seguranca" title="Permanent link">&para;</a></h2>
 <ul>
 <li>As ferramentas de limpeza são marcadas como <em>destrutivas</em>: o cliente pede a sua aprovação antes de cada chamada.</li>
-<li>Não existe "limpar tudo": <code>clean</code> exige as categorias pelo nome. Esvaziar o Lixo, remover emuladores do Android e a limpeza total do Docker não estão disponíveis para agentes.</li>
+<li>Não existe "limpar tudo": <code>clean</code> exige as categorias pelo nome. Esvaziar o Lixo, remover emuladores do Android, zerar simuladores do iOS e a limpeza total do Docker não estão disponíveis para agentes.</li>
 <li><code>clean_project</code> só leva pastas provadas pelo manifesto do ecossistema (<code>node_modules</code> ao lado de <code>package.json</code>, <code>.dart_tool</code> ao lado de <code>pubspec.yaml</code>, <code>.gradle</code> ao lado de <code>settings.gradle</code>…), só dentro da sua pasta pessoal, e pula projetos que um processo está usando — servidor de desenvolvimento, daemon do Gradle, analisador do Dart. O próprio agente não conta.</li>
 <li>As pastas <code>target/</code> do Rust ficam fora do <code>clean_project</code>: o agente roda <code>cargo clean</code> ou limpa a categoria <em>Rust Targets</em>.</li>
 <li>O cliente abre o servidor com as permissões dele: sem Acesso Total ao Disco para o cliente, as categorias em pastas protegidas são puladas em vez de pedir permissão.</li>

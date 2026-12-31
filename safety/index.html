@@ -854,11 +854,16 @@ Time Machine local snapshots) only run in <strong>Aggressive cleaning</strong> m
 </div>
 <h2 id="what-it-never-does">What it never does<a class="headerlink" href="#what-it-never-does" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Delete Docker <strong>data volumes</strong> (databases, uploads). It removes unused images, build cache, stopped
-  containers and only those unused volumes whose names mark them as rebuildable caches (e.g. <code>cargo-target</code>,
+<li>Delete Docker <strong>data volumes</strong> (databases, uploads). It removes unused images, build cache
+  and only those unused volumes whose names mark them as rebuildable caches (e.g. <code>cargo-target</code>,
   <code>node-modules</code>, <code>next-cache</code>).</li>
 <li>Remove the toolchains you rely on: the rustup default, <code>rustup override</code> and channel toolchains
   (stable/beta/nightly), the nvm <code>default</code> alias and the newest Node of each major version stay.</li>
+<li>Erase an <strong>iOS simulator</strong> on its own, for the same reason as Android emulators: you tick them one by one.</li>
+<li>Clean Docker on another machine, or remove a <strong>stopped container</strong> — its database may live inside it — unless you turn
+  on Docker full cleanup. Unused anonymous volumes, which Docker itself treats as disposable, are removed.</li>
+<li>Take what an open app or a running process is using.</li>
+<li>Remove an app's storage, settings, login, history or iCloud sync state. Only folders that are caches go.</li>
 <li>Remove an <strong>Android emulator</strong> on its own: they hold accounts and data, so they are left out of <em>Clean All</em>, Shortcuts
   and AI agents. You tick them one by one, they only go to the Trash, and a running one can't be chosen. System images
   used by an emulator and NDKs a project asks for stay too.</li>
