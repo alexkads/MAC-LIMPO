@@ -859,6 +859,10 @@ Time Machine local snapshots) only run in <strong>Aggressive cleaning</strong> m
   <code>node-modules</code>, <code>next-cache</code>).</li>
 <li>Remove the toolchains you rely on: the rustup default, <code>rustup override</code> and channel toolchains
   (stable/beta/nightly), the nvm <code>default</code> alias and the newest Node of each major version stay.</li>
+<li>Remove an <strong>Android emulator</strong> on its own: they hold accounts and data, so they are left out of <em>Clean All</em>, Shortcuts
+  and AI agents. You tick them one by one, they only go to the Trash, and a running one can't be chosen. System images
+  used by an emulator and NDKs a project asks for stay too.</li>
+<li>Touch the Gradle cache while Gradle is running.</li>
 <li>Remove a Cargo <code>target/</code> while a build is running.</li>
 <li>Delete Xcode <strong>Archives</strong> (the dSYMs of your shipped builds) or the SwiftPM configuration.</li>
 <li>Take a <code>build/</code> or <code>dist/</code> folder without proof that a build tool made it: a Gradle or Flutter project

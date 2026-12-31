@@ -564,6 +564,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#media" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Media
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#jobs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -613,6 +624,17 @@
     <span class="md-ellipsis">
       
         Cargo build cache (~/.cargo/build)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#android-sdk-emulators-and-gradle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Android: SDK, emulators and Gradle
       
     </span>
   </a>
@@ -886,6 +908,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#media" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Media
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#jobs" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -935,6 +968,17 @@
     <span class="md-ellipsis">
       
         Cargo build cache (~/.cargo/build)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#android-sdk-emulators-and-gradle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Android: SDK, emulators and Gradle
       
     </span>
   </a>
@@ -1010,8 +1054,12 @@
 <td>Clear AI tools cache (Claude, Gemini, Cursor, Copilot)</td>
 </tr>
 <tr>
+<td><strong>Android Emulators</strong></td>
+<td>Android emulators with their apps, accounts and data: you choose which ones go to the Trash (never part of Clean All)</td>
+</tr>
+<tr>
 <td><strong>Android SDK</strong></td>
-<td>Clean Gradle cache and old Android SDK data</td>
+<td>Remove system images no emulator uses and old NDKs no project asks for (permanent removal)</td>
 </tr>
 <tr>
 <td><strong>API Tools</strong></td>
@@ -1052,6 +1100,10 @@
 <tr>
 <td><strong>Go Cache</strong></td>
 <td>Clean Go module cache, build cache, and gopls</td>
+</tr>
+<tr>
+<td><strong>Gradle Cache</strong></td>
+<td>Gradle and Android build caches and old Gradle versions, downloaded again on the next build (permanent removal)</td>
 </tr>
 <tr>
 <td><strong>Homebrew</strong></td>
@@ -1212,6 +1264,25 @@
 </tr>
 </tbody>
 </table>
+<h2 id="media">Media<a class="headerlink" href="#media" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>What it cleans</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Podcasts</strong></td>
+<td>Remove downloaded episodes and caches</td>
+</tr>
+<tr>
+<td><strong>Spotify Cache</strong></td>
+<td>Clean Spotify offline cache</td>
+</tr>
+</tbody>
+</table>
 <h2 id="jobs">Jobs<a class="headerlink" href="#jobs" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1295,6 +1366,26 @@ space); each project compiles its dependencies again on its next build. A folder
 with a Cargo build running (its lock is held) or built in the last hour is kept —
 between two builds the lock is free and a session may be compiling there — and is
 listed with the reason in the row's tooltip, outside the total.</p>
+<h3 id="android-sdk-emulators-and-gradle">Android: SDK, emulators and Gradle<a class="headerlink" href="#android-sdk-emulators-and-gradle" title="Permanent link">&para;</a></h3>
+<p>Three categories, because the risk is different in each one:</p>
+<ul>
+<li><strong>Gradle Cache</strong> — <code>caches</code>, <code>daemon</code> and <code>.tmp</code> in <code>~/.gradle</code>, the wrapper distributions
+  except the two used most recently, and <code>~/.android/build-cache</code> and <code>~/.android/cache</code>.
+  Everything is downloaded or built again. While any Gradle process is running (an idle
+  daemon or the Kotlin daemon included) nothing is touched, and the row says so.</li>
+<li><strong>Android SDK</strong> — only what nobody uses. A system image stays while an emulator's
+  <code>config.ini</code> points to it. Older NDKs stay while a project in your project folders asks
+  for that version: in the Gradle files, <code>gradle.properties</code>, the version catalog,
+  <code>buildSrc</code>, or through Flutter and React Native. The newest NDK always stays. What is
+  kept is listed with who uses it, outside the total. If an emulator's settings can't be
+  read, no system image is removed.</li>
+<li><strong>Android Emulators</strong> — each emulator with its Android version, size and last use. They
+  hold apps, accounts and data that can't be recreated, so they are never part of
+  <em>Clean All</em>, Shortcuts or AI agents, in any mode, and don't count in the total you can
+  free. Open the row, tick the ones you want and review: they go to the Trash, never
+  deleted directly. A running emulator can't be ticked. To bring one back, use <em>Put Back</em>
+  in the Trash on both the <code>.avd</code> folder and the <code>.ini</code> file.</li>
+</ul>
 <h3 id="rust-workspaces">Rust workspaces<a class="headerlink" href="#rust-workspaces" title="Permanent link">&para;</a></h3>
 <p>Rust Targets discovers <code>Cargo.toml</code> files recursively under the project folders, including
 Tauri applications, workspace members and Git worktrees made by any tool — a

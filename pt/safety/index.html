@@ -859,6 +859,10 @@ simulador, snapshots locais do Time Machine) só rodam no modo <strong>Aggressiv
   <code>node-modules</code>, <code>next-cache</code>).</li>
 <li>Remover as toolchains que você usa: ficam a padrão do rustup, as de <code>rustup override</code> e as de canal
   (stable/beta/nightly), o alias <code>default</code> do nvm e o Node mais novo de cada versão principal.</li>
+<li>Remover um <strong>emulador do Android</strong> por conta própria: eles guardam contas e dados, então ficam fora do <em>Clean All</em>, dos
+  Atalhos e dos agentes de IA. Você marca um a um, eles só vão para a Lixeira, e um emulador ligado não pode ser
+  escolhido. As imagens de sistema usadas por um emulador e os NDKs que um projeto pede também ficam.</li>
+<li>Mexer no cache do Gradle enquanto o Gradle está rodando.</li>
 <li>Remover um <code>target/</code> do Cargo enquanto um build está rodando.</li>
 <li>Apagar os <strong>Archives</strong> do Xcode (os dSYMs das versões que você publicou) ou a configuração do SwiftPM.</li>
 <li>Levar uma pasta <code>build/</code> ou <code>dist/</code> sem prova de que uma ferramenta de build a criou: projeto Gradle ou
