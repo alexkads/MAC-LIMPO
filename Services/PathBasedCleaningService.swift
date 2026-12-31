@@ -73,10 +73,16 @@ class PathBasedCleaningService: BaseCleaningService, CleaningService, @unchecked
     private var activeTargets: [CleanTarget] {
         let aggressiveOn = CleaningOptions.shared.aggressiveMode
         let hasFullDiskAccess = PermissionsHelper.hasFullDiskAccessCached()
-        return targets.filter { target in
+        return currentTargets().filter { target in
             guard !target.aggressive || aggressiveOn else { return false }
             return hasFullDiskAccess || !PermissionsHelper.requiresFullDiskAccess(path: target.path)
         }
+    }
+
+    /// Os alvos de agora. Quem depende do estado do disco (versões instaladas)
+    /// recalcula aqui, para o app aberto não trabalhar com uma lista velha.
+    func currentTargets() -> [CleanTarget] {
+        targets
     }
 
     // MARK: - Scan

@@ -63,6 +63,14 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
         return 0
     }
 
+    /// Quantas imagens e quantos bytes há na saída de `docker images --format
+    /// '{{.Size}}'` (um tamanho por linha). Camadas divididas entre imagens
+    /// contam mais de uma vez: é uma estimativa, nunca acima do que o Docker lista.
+    static func danglingImages(fromSizes output: String) -> (count: Int, bytes: Int64) {
+        let sizes = output.split(whereSeparator: \.isNewline).map { parseDockerSize(String($0)) }.filter { $0 > 0 }
+        return (sizes.count, sizes.reduce(0, +))
+    }
+
     // MARK: - Inventário
 
     /// Um volume local com o necessário para decidir se é lixo ou dado do usuário.
@@ -312,10 +320,12 @@ class DockerCleaningService: BaseCleaningService, CleaningService, @unchecked Se
                 estimatedSize += imageBytes
             }
         } else {
-            let dangling = await shell.executeAsync("docker images -f dangling=true -q | wc -l")
-            if let count = Int(dangling.output.trimmingCharacters(in: .whitespacesAndNewlines)), count > 0 {
-                items.append("\(count) dangling images")
-                estimatedSize += imageBytes
+            // Só as sem tag saem aqui: somar todas as recuperáveis prometia mais.
+            let listing = await shell.executeAsync("docker images -f dangling=true --format '{{.Size}}'")
+            let dangling = Self.danglingImages(fromSizes: listing.output)
+            if dangling.count > 0 {
+                items.append("\(dangling.count) dangling images: \(fileHelper.formatBytes(dangling.bytes))")
+                estimatedSize += dangling.bytes
             }
         }
 

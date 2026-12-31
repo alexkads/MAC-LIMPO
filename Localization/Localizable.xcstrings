@@ -659,6 +659,16 @@
         }
       }
     },
+    ".NET SDKs: out-of-support SDKs and workloads no project uses are removed too." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".NET SDKs: os SDKs fora de suporte e os workloads que nenhum projeto usa também saem."
+          }
+        }
+      }
+    },
     "3D" : {
       "localizations" : {
         "pt-BR" : {
@@ -706,6 +716,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modelos de IA"
+          }
+        }
+      }
+    },
+    "AI Models: every Ollama and LM Studio model is removed, including the ones you created or imported." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Models: todos os modelos do Ollama e do LM Studio saem, inclusive os que você criou ou importou."
           }
         }
       }
@@ -890,6 +910,16 @@
         }
       }
     },
+    "Aggressive mode is on" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O modo agressivo está ligado"
+          }
+        }
+      }
+    },
     "All" : {
       "localizations" : {
         "pt-BR" : {
@@ -986,6 +1016,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restos de Apps"
+          }
+        }
+      }
+    },
+    "App Leftovers: the Android SDK goes too when Android Studio isn't installed and there are no emulators." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Leftovers: o Android SDK também sai quando o Android Studio não está instalado e não há emuladores."
           }
         }
       }
@@ -1096,6 +1136,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pede à Apple Intelligence, neste Mac, uma recomendação curta com base no que o MAC-LIMPO mediu. Só nomes de categorias e tamanhos são usados."
+          }
+        }
+      }
+    },
+    "Attachments (%@) — your message history; remove them in Messages or in System Settings › Storage" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anexos (%@) — o histórico das suas conversas; remova-os no Mensagens ou em Ajustes do Sistema › Armazenamento"
           }
         }
       }
@@ -1590,12 +1640,12 @@
         }
       }
     },
-    "Clean JetBrains, VS Code, Cursor caches" : {
+    "Clean JetBrains, VS Code and Cursor caches, obsolete extensions and local history older than 90 days" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpa os caches do JetBrains, VS Code e Cursor"
+            "value" : "Limpa caches do JetBrains, VS Code e Cursor, extensões obsoletas e histórico local com mais de 90 dias"
           }
         }
       }
@@ -1728,16 +1778,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpar armazenamento"
-          }
-        }
-      }
-    },
-    "Clean up old system and app logs (30+ days)" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpa logs antigos do sistema e dos apps (mais de 30 dias)"
           }
         }
       }
@@ -1978,6 +2018,16 @@
         }
       }
     },
+    "Clear the Messages cache (attachments stay: they are your message history)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpa o cache do Mensagens (os anexos ficam: são o histórico das suas conversas)"
+          }
+        }
+      }
+    },
     "Clear the global NuGet package cache (restored on dotnet build)" : {
       "localizations" : {
         "pt-BR" : {
@@ -2188,6 +2238,16 @@
         }
       }
     },
+    "Could not remove %lld log files" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível remover %lld arquivos de log"
+          }
+        }
+      }
+    },
     "Could not validate Cargo output for %@" : {
       "localizations" : {
         "pt-BR" : {
@@ -2314,16 +2374,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apagar Job"
-          }
-        }
-      }
-    },
-    "Delete temporary files and caches" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apaga arquivos temporários e caches"
           }
         }
       }
@@ -2480,6 +2530,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O Docker está apontado para outra máquina: nada é medido nem limpo lá"
+          }
+        }
+      }
+    },
+    "Docker: every unused image is removed, not only the untagged ones." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Docker: todas as imagens sem uso saem, não só as sem tag."
           }
         }
       }
@@ -2704,22 +2764,6 @@
         }
       }
     },
-    "Failed to clean %@ cache: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Failed to clean %1$@ cache: %2$@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falha ao limpar o cache de %1$@: %2$@"
-          }
-        }
-      }
-    },
     "Failed to clean %@: %@" : {
       "localizations" : {
         "en" : {
@@ -2782,22 +2826,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Falha ao limpar as imagens: %@"
-          }
-        }
-      }
-    },
-    "Failed to clean log %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Failed to clean log %1$@: %2$@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Falha ao limpar o log %1$@: %2$@"
           }
         }
       }
@@ -3206,6 +3234,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cache do Google"
+          }
+        }
+      }
+    },
+    "Google Cache: Chrome's on-device AI models are removed and downloaded again when needed." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google Cache: os modelos de IA do Chrome saem e são baixados de novo quando preciso."
           }
         }
       }
@@ -4109,6 +4147,16 @@
         }
       }
     },
+    "Move what sat untouched in /tmp for 7+ days to the Trash" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move para o Lixo o que ficou parado no /tmp por mais de 7 dias"
+          }
+        }
+      }
+    },
     "Moving to the Trash…" : {
       "localizations" : {
         "pt-BR" : {
@@ -4437,16 +4485,6 @@
         }
       }
     },
-    "Only Messages cache cleared" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Só o cache do Mensagens foi limpo"
-          }
-        }
-      }
-    },
     "Only if this file is next to it" : {
       "localizations" : {
         "pt-BR" : {
@@ -4573,16 +4611,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abre a página de download da versão nova."
-          }
-        }
-      }
-    },
-    "Original attachments preserved to maintain message history" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anexos originais preservados para manter o histórico de mensagens"
           }
         }
       }
@@ -4966,6 +4994,16 @@
         }
       }
     },
+    "Remove log files untouched for 30+ days" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove arquivos de log parados há mais de 30 dias"
+          }
+        }
+      }
+    },
     "Remove old Maestro test runs, Claude Code tool results and superseded Codex and Xcode agent versions" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4973,16 +5011,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove execuções antigas de testes do Maestro, resultados de ferramentas do Claude Code e versões substituídas dos agentes do Codex e do Xcode"
-          }
-        }
-      }
-    },
-    "Remove old Messages attachments" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove anexos antigos do Mensagens"
           }
         }
       }
@@ -5764,12 +5792,12 @@
         }
       }
     },
-    "System Data also deletes the Time Machine local snapshots (asks for your administrator password)." : {
+    "System Data: the Time Machine local snapshots and caches owned by the system are deleted (asks for your administrator password)." : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dados do Sistema também apaga os snapshots locais do Time Machine (pede a senha de administrador)."
+            "value" : "System Data: os snapshots locais do Time Machine e os caches do sistema são apagados (pede a sua senha de administrador)."
           }
         }
       }
@@ -7067,12 +7095,12 @@
         }
       }
     },
-    "⚡️ Aggressive mode is on: also removes large regenerable caches (Chrome AI models, unused Docker images)." : {
+    "⚡️ Aggressive mode is on." : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⚡️ O modo agressivo está ligado: também remove caches grandes que se regeneram (modelos de IA do Chrome, imagens Docker sem uso)."
+            "value" : "⚡️ O modo agressivo está ligado."
           }
         }
       }

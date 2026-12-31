@@ -60,6 +60,10 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 
 ### 🐛 Corrigido
+- **O número mostrado é o que a limpeza leva** (#46): Messages Attachments somava os anexos, que nunca saem (agora aparecem como guardados); Creative Apps contava dados do Affinity e do CCLibrary; App Cache contava o índice do Mail e ainda o somava como liberado; Temp Files contava um cache do Safari que sempre pulava; Docker somava todas as imagens sem uso quando só as sem tag saem.
+- **Logs olha a idade de cada arquivo** (#46): valia a data da pasta, que não muda quando um log dentro dela cresce — uma pasta de log em uso podia sair inteira.
+- **A Revisão diz o que o modo agressivo acrescenta** (#46), categoria por categoria: todas as imagens do Docker, modelos de IA (inclusive os criados por você), snapshots do Time Machine, SDKs. Esses avisos existiam no código e nunca apareciam.
+- **"Vai para o Lixo" só quando vai** (#46): os SDKs do .NET do sistema saem de vez e agora a tela diz isso; Messages, Creative Apps e App Cache passaram a ir para o Lixo. Cargo/Rust confere as toolchains antigas a cada limpeza, não só ao abrir o app.
 - **Atualizar o app não derruba mais as ferramentas dos agentes de IA** (#48): o instalador (`.pkg` e `install.sh`) matava o servidor MCP junto com o app, e o Claude Desktop não o reabria — as ferramentas sumiam sem aviso até reiniciar o cliente. Agora o servidor fica, troca a si mesmo pela versão nova quando está ocioso, avisa o cliente (`tools/list_changed`) e diz na resposta seguinte para qual versão passou.
 - **O servidor MCP atende em paralelo e responde dentro do tempo do cliente** (#48): um `ping` durante um `scan` completo esperava 36 s; agora responde na hora. `scan`, `dev_environment` e `clean` respondem em até 45 s com o que ficou pronto e seguem em segundo plano — repetir a chamada pega o resto, sem medir nem limpar duas vezes. `job_run` espera 40 s por padrão (eram 90). Pedido cancelado é descartado, e quem manda `progressToken` recebe o andamento.
 - **O popover se atualiza depois de uma limpeza feita por um agente**: antes continuava mostrando os tamanhos antigos.
