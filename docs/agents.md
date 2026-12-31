@@ -39,6 +39,8 @@ Any other client: the server is the app itself with `--mcp`.
 
 It runs alongside the menu-bar app and exits when the client closes.
 
+**Updating MAC-LIMPO doesn't interrupt it.** The installer leaves the MCP servers running, and each one reloads itself into the new version as soon as it is idle: the client gets a `tools/list_changed` notification and the next answer says which version it moved to. (Servers from 1.3.42 or older keep working with the old tools until the client restarts.)
+
 ## Tools
 
 | Tool | What it does | Deletes? |
@@ -55,6 +57,16 @@ It runs alongside the menu-bar app and exits when the client closes.
 | `job_propose` | Proposes a job — it waits for your approval in the menu | No |
 | `job_run` | Runs a job — asks you in the menu unless you allowed agents for it | Yes |
 | `job_history` | A job's recent runs, or the answer to a pending `job_run` | No |
+
+### Long calls
+
+Most clients give up on a call after about a minute, so nothing here waits longer than 45 seconds:
+
+- `scan` and `dev_environment` answer with what is ready; the categories still being measured come in `still_measuring` and keep going in the background. Call `scan` again with them to get the rest.
+- `clean` answers `status: "running"` with what is done. Call it again with the same categories: it resumes that cleanup and never starts a second one.
+- `job_run` waits 40 seconds for your answer in the menu by default, then returns `pending` with a `request_id`.
+
+Calls are served in parallel (cleanups one at a time), a client that sends a `progressToken` gets progress notifications, and a cancelled request is dropped. After an agent cleans something, the open MAC-LIMPO measures those categories again.
 
 ## Jobs
 

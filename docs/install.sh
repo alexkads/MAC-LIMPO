@@ -121,18 +121,34 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
+# The menu-bar app only. MCP servers (`MAC-LIMPO --mcp`, started by Claude,
+# Cursor…) are left running: killing them took the agent's tools away without
+# a word, and clients don't restart them. They reload themselves into the new
+# version once idle. `quit_running_app all` (uninstall) stops them too.
+app_pids() {
+  for pid in $(pgrep -x "$APP_NAME" 2>/dev/null); do
+    case "$(ps -o args= -p "$pid" 2>/dev/null)" in
+      *" --mcp"*) [ "${1:-}" = all ] && echo "$pid" ;;
+      "") ;;
+      *) echo "$pid" ;;
+    esac
+  done
+}
+
 quit_running_app() {
-  if pgrep -x "$APP_NAME" >/dev/null 2>&1; then
+  if [ -n "$(app_pids "${1:-}")" ]; then
     step "quitting the running MAC-LIMPO"
     run osascript -e "quit app \"$APP_NAME\"" >/dev/null 2>&1 || true
     sleep 1
-    run pkill -x "$APP_NAME" >/dev/null 2>&1 || true
+    for pid in $(app_pids "${1:-}"); do
+      run kill "$pid" >/dev/null 2>&1 || true
+    done
   fi
 }
 
 # ── Uninstall ────────────────────────────────────────────────────────────────
 if [ "$UNINSTALL" -eq 1 ]; then
-  quit_running_app
+  quit_running_app all
   step "removing MAC-LIMPO"
   for app in "/Applications/$APP_NAME.app" "$HOME/Applications/$APP_NAME.app" ${DEST:+"$DEST/$APP_NAME.app"}; do
     if [ -d "$app" ]; then

@@ -17,7 +17,7 @@ struct JobsMCP: Sendable {
     let defaultWait: TimeInterval
 
     init(store: JobStore = JobStore(), runner: JobRunner = JobRunner(), client: String? = nil,
-         defaultWait: TimeInterval = 90) {
+         defaultWait: TimeInterval = 40) {
         self.store = store
         self.runner = runner
         self.client = client
@@ -89,7 +89,7 @@ struct JobsMCP: Sendable {
                     "type": "object",
                     "properties": [
                         "job": jobArgument,
-                        "wait_seconds": ["type": "integer", "description": "How long to wait for the user (0–300, default 90)."]
+                        "wait_seconds": ["type": "integer", "description": "How long to wait for the user (0–300, default 40). Keep it under your client's request timeout."]
                     ],
                     "required": ["job"]
                 ],
@@ -184,8 +184,11 @@ struct JobsMCP: Sendable {
             throw Failure(message: "Unknown job. Call jobs_list for the ids, or job_propose to create one.")
         }
         if job.access.agentsRunWithoutAsking {
+            await MCPServer.destructiveGate.acquire()
             let result = await runner.run(job)
+            MCPServer.destructiveGate.release()
             store.record(result, jobID: job.id, by: "agent:\(client ?? "mcp")")
+            MCPServer.announceCleaned([CleaningCategory.customJobs.rawValue])
             return ["status": "ran", "job": job.id, "freed_bytes": result.bytesRemoved,
                     "freed": FileSystemHelper.shared.formatBytes(result.bytesRemoved), "items": result.filesRemoved,
                     "errors": result.errors, "removal": job.removal.rawValue]

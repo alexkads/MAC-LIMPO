@@ -39,6 +39,8 @@ Outro cliente qualquer: o servidor é o próprio app com `--mcp`.
 
 Ele roda junto com o app da barra de menus e sai quando o cliente fecha.
 
+**Atualizar o MAC-LIMPO não o interrompe.** O instalador deixa os servidores MCP rodando, e cada um troca a si mesmo pela versão nova assim que fica ocioso: o cliente recebe o aviso `tools/list_changed` e a resposta seguinte diz para qual versão ele passou. (Servidores da 1.3.42 ou anteriores seguem funcionando com as ferramentas antigas até o cliente reiniciar.)
+
 ## Ferramentas
 
 | Ferramenta | O que faz | Apaga? |
@@ -55,6 +57,16 @@ Ele roda junto com o app da barra de menus e sai quando o cliente fecha.
 | `job_propose` | Propõe um job — ele espera a sua aprovação no menu | Não |
 | `job_run` | Roda um job — pergunta no menu, a menos que você tenha liberado agentes para ele | Sim |
 | `job_history` | Últimas execuções de um job, ou a resposta a um `job_run` pendente | Não |
+
+### Chamadas demoradas
+
+A maioria dos clientes desiste de uma chamada depois de um minuto, então nada aqui espera mais de 45 segundos:
+
+- `scan` e `dev_environment` respondem com o que ficou pronto; as categorias que ainda estão medindo vêm em `still_measuring` e seguem em segundo plano. Chame `scan` de novo com elas para pegar o resto.
+- `clean` responde `status: "running"` com o que já terminou. Chame de novo com as mesmas categorias: ele retoma essa limpeza e nunca começa outra.
+- `job_run` espera 40 segundos pela sua resposta no menu, por padrão, e depois devolve `pending` com um `request_id`.
+
+As chamadas são atendidas em paralelo (limpezas, uma por vez), o cliente que manda `progressToken` recebe avisos de andamento, e um pedido cancelado é descartado. Depois que um agente limpa algo, o MAC-LIMPO aberto mede essas categorias de novo.
 
 ## Jobs
 
