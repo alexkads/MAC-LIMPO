@@ -94,7 +94,8 @@ struct AndroidVirtualDevice: Sendable, Equatable {
         let images = config.filter { $0.key.hasPrefix("image.sysdir.") && !$0.value.isEmpty }
             .sorted { $0.key < $1.key }
             .map { $0.value.hasPrefix("/") ? $0.value : (sdk as NSString).appendingPathComponent($0.value) }
-        let target = images.lazy.flatMap { $0.split(separator: "/") }.compactMap { apiLevel(of: String($0)) }.first
+        // De trás para frente: a pasta do SDK também pode estar dentro de uma "android-…".
+        let target = images.lazy.flatMap { $0.split(separator: "/").reversed() }.compactMap { apiLevel(of: String($0)) }.first
             ?? ini.flatMap { properties(atPath: $0)["target"] }.flatMap(apiLevel(of:))
         let label = config["avd.ini.displayname"] ?? ""
         let fm = FileManager.default

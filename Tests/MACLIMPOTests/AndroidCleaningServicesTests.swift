@@ -8,7 +8,7 @@ final class AndroidCleaningServicesTests: XCTestCase {
     private var environment: AndroidEnvironment!
 
     override func setUpWithError() throws {
-        home = fm.temporaryDirectory.appendingPathComponent("android-\(UUID().uuidString)").resolvingSymlinksInPath()
+        home = fm.temporaryDirectory.appendingPathComponent("android-7-\(UUID().uuidString)").resolvingSymlinksInPath()
         try fm.createDirectory(at: home, withIntermediateDirectories: true)
         environment = AndroidEnvironment(
             sdk: path("sdk"), userHome: path(".android"), avdHomes: [path(".android/avd")], gradleHome: path(".gradle")
@@ -155,7 +155,7 @@ final class AndroidCleaningServicesTests: XCTestCase {
         let service = emulatorsService()
         let scan = await service.scan(progress: nil)
         XCTAssertEqual(Set(scan.choices.map(\.name)), ["Um", "dois"])
-        XCTAssertTrue(scan.choices.allSatisfy { $0.detail.contains("Android 15") && $0.size > 0 })
+        XCTAssertTrue(scan.choices.allSatisfy { $0.detail.contains("Android 15") && $0.size > 0 }, "\(scan.choices)")
         let chosen = Set([path(".android/avd/um.avd")])
         XCTAssertEqual(scan.limited(to: chosen).items, ["Um"])
 
