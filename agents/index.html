@@ -606,6 +606,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Tools">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#long-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Long calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -822,6 +839,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Tools">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#long-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Long calls
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -935,6 +969,7 @@
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">}</span>
 </code></pre></div>
 <p>It runs alongside the menu-bar app and exits when the client closes.</p>
+<p><strong>Updating MAC-LIMPO doesn't interrupt it.</strong> The installer leaves the MCP servers running, and each one reloads itself into the new version as soon as it is idle: the client gets a <code>tools/list_changed</code> notification and the next answer says which version it moved to. (Servers from 1.3.42 or older keep working with the old tools until the client restarts.)</p>
 <h2 id="tools">Tools<a class="headerlink" href="#tools" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1007,6 +1042,14 @@
 </tr>
 </tbody>
 </table>
+<h3 id="long-calls">Long calls<a class="headerlink" href="#long-calls" title="Permanent link">&para;</a></h3>
+<p>Most clients give up on a call after about a minute, so nothing here waits longer than 45 seconds:</p>
+<ul>
+<li><code>scan</code> and <code>dev_environment</code> answer with what is ready; the categories still being measured come in <code>still_measuring</code> and keep going in the background. Call <code>scan</code> again with them to get the rest.</li>
+<li><code>clean</code> answers <code>status: "running"</code> with what is done. Call it again with the same categories: it resumes that cleanup and never starts a second one.</li>
+<li><code>job_run</code> waits 40 seconds for your answer in the menu by default, then returns <code>pending</code> with a <code>request_id</code>.</li>
+</ul>
+<p>Calls are served in parallel (cleanups one at a time), a client that sends a <code>progressToken</code> gets progress notifications, and a cancelled request is dropped. After an agent cleans something, the open MAC-LIMPO measures those categories again.</p>
 <h2 id="jobs">Jobs<a class="headerlink" href="#jobs" title="Permanent link">&para;</a></h2>
 <p>Cleanups specific to your Mac are <strong>jobs</strong> (<a href="../cleaning/#jobs">Cleaning › Jobs</a>). An agent can describe one — "Playwright traces under <code>~/Developer/*/test-results</code>, only next to <code>playwright.config.ts</code>" — try it with <code>job_preview</code> and propose it with <code>job_propose</code>. Nothing runs and no job exists until you approve the proposal in the menu, where its reason is shown as the agent's words and anything deleted for good or run as a command stands out. <code>job_run</code> then asks you in the menu (and by notification) and waits for your answer, unless you ticked <strong>Agents can run without asking</strong> for that job. An agent can never give itself that permission. Names of the old categories (<code>TikTok LIVE Studio</code>, <code>Azure Tools</code>, <code>AI Agents &amp; Test Runs</code>) still work in <code>scan</code> and <code>clean</code>.</p>
 <h2 id="safety">Safety<a class="headerlink" href="#safety" title="Permanent link">&para;</a></h2>

@@ -606,6 +606,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Ferramentas">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#chamadas-demoradas" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chamadas demoradas
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -822,6 +839,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Ferramentas">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#chamadas-demoradas" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chamadas demoradas
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -935,6 +969,7 @@
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">}</span>
 </code></pre></div>
 <p>Ele roda junto com o app da barra de menus e sai quando o cliente fecha.</p>
+<p><strong>Atualizar o MAC-LIMPO não o interrompe.</strong> O instalador deixa os servidores MCP rodando, e cada um troca a si mesmo pela versão nova assim que fica ocioso: o cliente recebe o aviso <code>tools/list_changed</code> e a resposta seguinte diz para qual versão ele passou. (Servidores da 1.3.42 ou anteriores seguem funcionando com as ferramentas antigas até o cliente reiniciar.)</p>
 <h2 id="ferramentas">Ferramentas<a class="headerlink" href="#ferramentas" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1007,6 +1042,14 @@
 </tr>
 </tbody>
 </table>
+<h3 id="chamadas-demoradas">Chamadas demoradas<a class="headerlink" href="#chamadas-demoradas" title="Permanent link">&para;</a></h3>
+<p>A maioria dos clientes desiste de uma chamada depois de um minuto, então nada aqui espera mais de 45 segundos:</p>
+<ul>
+<li><code>scan</code> e <code>dev_environment</code> respondem com o que ficou pronto; as categorias que ainda estão medindo vêm em <code>still_measuring</code> e seguem em segundo plano. Chame <code>scan</code> de novo com elas para pegar o resto.</li>
+<li><code>clean</code> responde <code>status: "running"</code> com o que já terminou. Chame de novo com as mesmas categorias: ele retoma essa limpeza e nunca começa outra.</li>
+<li><code>job_run</code> espera 40 segundos pela sua resposta no menu, por padrão, e depois devolve <code>pending</code> com um <code>request_id</code>.</li>
+</ul>
+<p>As chamadas são atendidas em paralelo (limpezas, uma por vez), o cliente que manda <code>progressToken</code> recebe avisos de andamento, e um pedido cancelado é descartado. Depois que um agente limpa algo, o MAC-LIMPO aberto mede essas categorias de novo.</p>
 <h2 id="jobs">Jobs<a class="headerlink" href="#jobs" title="Permanent link">&para;</a></h2>
 <p>Limpezas específicas do seu Mac são <strong>jobs</strong>. Um agente pode descrever um — "traces do Playwright em <code>~/Developer/*/test-results</code>, só ao lado de <code>playwright.config.ts</code>" —, testá-lo com <code>job_preview</code> e propô-lo com <code>job_propose</code>. Nada roda e nenhum job existe até você aprovar a proposta no menu, que mostra o motivo como texto do agente e destaca o que sai de vez ou roda como comando. Depois, <code>job_run</code> pergunta no menu (e por notificação) e espera a sua resposta, a menos que você tenha marcado <strong>Agentes podem rodar sem perguntar</strong> naquele job. Um agente nunca se dá essa permissão. Os nomes das categorias antigas (<code>TikTok LIVE Studio</code>, <code>Azure Tools</code>, <code>AI Agents &amp; Test Runs</code>) continuam valendo em <code>scan</code> e <code>clean</code>.</p>
 <h2 id="seguranca">Segurança<a class="headerlink" href="#seguranca" title="Permanent link">&para;</a></h2>

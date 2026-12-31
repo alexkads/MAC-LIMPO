@@ -1,28 +1,28 @@
 {
-  "version": "1.3.42",
+  "version": "1.3.43",
   "date": "2026-12-31",
-  "important": true,
-  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.42",
+  "important": false,
+  "url": "https://github.com/alexkads/MAC-LIMPO/releases/tag/v1.3.43",
   "notes": {
     "en": {
-      "title": "Clean All only takes what comes back",
+      "title": "Updating no longer cuts off your AI agent's tools",
       "changes": [
-        "iOS simulators are picked one by one: Clean All used to erase every simulator that was off, with its apps, accounts and data.",
-        "Docker is only cleaned on this Mac, and stopped containers stay — a database may live inside them.",
-        "System Data, IDE Cache, Postman, Slack, Podcasts and AI Tools now take only caches, never settings, logins, histories or iCloud sync state.",
-        "Whatever an open app or a running process is using stays, and the list says who uses it."
+        "The installer leaves the MCP server running: before, every update killed it and Claude Desktop lost the tools until it was restarted.",
+        "From this version on, the server reloads itself into the new version when idle and tells the agent it was updated.",
+        "Agent calls are served in parallel and answer within 45 seconds; long scans and cleanups continue in the background and the next call picks them up.",
+        "The open app measures again whatever an agent cleaned."
       ],
-      "why": "A review of every category found data treated as cache, like the Android emulators fixed in 1.3.41."
+      "why": "After an update, the agent's MAC-LIMPO tools failed without any warning."
     },
     "pt-BR": {
-      "title": "O Limpar Tudo só leva o que volta",
+      "title": "Atualizar não derruba mais as ferramentas do seu agente de IA",
       "changes": [
-        "Os simuladores do iOS são escolhidos um a um: o Limpar Tudo zerava todos os desligados, com apps, contas e dados.",
-        "O Docker só é limpo neste Mac, e contêiner parado fica: pode haver um banco de dados dentro dele.",
-        "Dados do Sistema, caches de IDEs, Postman, Slack, Podcasts e ferramentas de IA agora só perdem cache, nunca ajustes, logins, históricos ou a sincronização do iCloud.",
-        "O que um app aberto ou processo está usando fica, e a lista diz quem usa."
+        "O instalador deixa o servidor MCP rodando: antes, toda atualização o matava e o Claude Desktop ficava sem as ferramentas até ser reiniciado.",
+        "A partir desta versão, o servidor troca a si mesmo pela versão nova quando está ocioso e avisa o agente de que foi atualizado.",
+        "As chamadas dos agentes são atendidas em paralelo e respondem em até 45 segundos; medições e limpezas longas seguem em segundo plano e a chamada seguinte pega o resultado.",
+        "O app aberto mede de novo o que um agente limpou."
       ],
-      "why": "Uma revisão de todas as categorias achou dados tratados como cache, como os emuladores do Android corrigidos na 1.3.41."
+      "why": "Depois de uma atualização, as ferramentas do MAC-LIMPO no agente falhavam sem nenhum aviso."
     }
   }
 }
