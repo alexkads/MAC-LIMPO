@@ -147,6 +147,8 @@ let package = Package(
                 // Ambiente dev e agentes de IA (MCP)
                 "Models/DevEcosystem.swift",
                 "Services/MCPServer.swift",
+                "Services/MCPSession.swift",
+                "Services/MCPOperations.swift",
                 "Services/AgentConnector.swift",
                 "Services/DiskPressure.swift",
                 // ViewModels

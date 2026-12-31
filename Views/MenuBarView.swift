@@ -96,6 +96,18 @@ class MenuBarViewModel: ObservableObject {
                 self.scanCategory(.trash)
             }
         })
+        // Um agente limpou categorias pelo servidor MCP (outro processo).
+        observers.append(DistributedNotificationCenter.default().addObserver(
+            forName: MCPServer.cleanedNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let categories = MCPServer.cleanedCategories(from: note)
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshDiskStats()
+                for category in categories { self.scanCategory(category) }
+                self.scanCategory(.trash)
+            }
+        })
         // Ação escolhida numa notificação do fim da limpeza.
         observers.append(NotificationCenter.default.addObserver(
             forName: .macLimpoNotificationAction, object: nil, queue: .main

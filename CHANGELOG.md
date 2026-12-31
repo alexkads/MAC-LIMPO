@@ -60,6 +60,9 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 
 ### 🐛 Corrigido
+- **Atualizar o app não derruba mais as ferramentas dos agentes de IA** (#48): o instalador (`.pkg` e `install.sh`) matava o servidor MCP junto com o app, e o Claude Desktop não o reabria — as ferramentas sumiam sem aviso até reiniciar o cliente. Agora o servidor fica, troca a si mesmo pela versão nova quando está ocioso, avisa o cliente (`tools/list_changed`) e diz na resposta seguinte para qual versão passou.
+- **O servidor MCP atende em paralelo e responde dentro do tempo do cliente** (#48): um `ping` durante um `scan` completo esperava 36 s; agora responde na hora. `scan`, `dev_environment` e `clean` respondem em até 45 s com o que ficou pronto e seguem em segundo plano — repetir a chamada pega o resto, sem medir nem limpar duas vezes. `job_run` espera 40 s por padrão (eram 90). Pedido cancelado é descartado, e quem manda `progressToken` recebe o andamento.
+- **O popover se atualiza depois de uma limpeza feita por um agente**: antes continuava mostrando os tamanhos antigos.
 - **O Limpar Tudo só leva o que volta**: uma revisão de todas as categorias achou dados tratados como cache, no mesmo tipo de defeito dos emuladores do Android.
   - **iOS Simulators** zerava todos os simuladores desligados, com apps, contas e bancos. Agora você escolhe um a um, fora do Limpar Tudo; **Xcode Cache** não apaga mais simulador parado há 90 dias.
   - **Docker** apagava contêineres parados e, com eles, bancos sem volume nomeado; agora ficam, a não ser na limpeza total. E só age no Docker deste Mac: com o contexto apontado para um servidor, os comandos rodavam lá.

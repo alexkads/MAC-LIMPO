@@ -31,25 +31,46 @@ struct MCPServer {
     static func runStdioAndExit() -> Never {
         // O protocolo é dono do stdout: qualquer `print` perdido no caminho
         // quebraria o JSON-RPC, então o stdout passa a ser o stderr e as
-        // respostas saem por uma cópia do descritor original.
+        // respostas saem por uma cópia do descritor original (que não passa
+        // para o executável novo numa troca: lá o stdout volta a ser o pipe).
         let protocolOutput = dup(STDOUT_FILENO)
+        _ = fcntl(protocolOutput, F_SETFD, FD_CLOEXEC)
         dup2(STDERR_FILENO, STDOUT_FILENO)
-        let output = FileHandle(fileDescriptor: protocolOutput, closeOnDealloc: false)
-        let server = MCPServer()
-
-        Task.detached {
-            do {
-                for try await line in FileHandle.standardInput.bytes.lines {
-                    if let response = await server.handle(line: line) {
-                        output.write(response + Data("\n".utf8))
-                    }
-                }
-            } catch {
-                FileHandle.standardError.write(Data("mac-limpo mcp: \(error.localizedDescription)\n".utf8))
-            }
-            exit(0)
-        }
+        let session = MCPSession(input: STDIN_FILENO, output: protocolOutput)
+        // Thread própria: a leitura bloqueia, e não pode ser no pool cooperativo.
+        let reader = Thread { session.run() }
+        reader.name = "MAC-LIMPO.MCP.reader"
+        reader.qualityOfService = .userInitiated
+        reader.start()
         dispatchMain()
+    }
+
+    /// Quanto uma chamada espera antes de responder com o que tem. Vários
+    /// clientes desistem aos 60 s. `MACLIMPO_MCP_BUDGET=<s>` muda, para testar.
+    static let replyBudget: TimeInterval = ProcessInfo.processInfo.environment["MACLIMPO_MCP_BUDGET"]
+        .flatMap(TimeInterval.init) ?? 45
+
+    /// Avisa o andamento ao cliente que mandou `progressToken` (posto pelo transporte).
+    @TaskLocal static var progress: (@Sendable (_ done: Int, _ total: Int, _ message: String) -> Void)?
+
+    /// Limpezas, uma por vez: `clean`, `clean_project` e `job_run`.
+    static let destructiveGate = AsyncSemaphore(value: 1)
+
+    /// Versão que este processo substituiu numa atualização com o servidor
+    /// aberto; a próxima resposta de ferramenta avisa e limpa.
+    static let resumedFrom = LockedValue<String?>(nil)
+
+    /// O app aberto mede de novo o que um agente limpou (`rawValue` das categorias).
+    static let cleanedNotification = Notification.Name("com.alexkads.MAC-LIMPO.cleanedByAgent")
+
+    static func announceCleaned(_ categories: [String]) {
+        DistributedNotificationCenter.default().postNotificationName(
+            cleanedNotification, object: categories.joined(separator: "\n"), userInfo: nil, deliverImmediately: true
+        )
+    }
+
+    static func cleanedCategories(from notification: Notification) -> [CleaningCategory] {
+        (notification.object as? String ?? "").split(separator: "\n").compactMap { CleaningCategory(rawValue: String($0)) }
     }
 
     // MARK: - JSON-RPC
@@ -59,10 +80,12 @@ struct MCPServer {
     func handle(line: String) async -> Data? {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        guard let object = try? JSONSerialization.jsonObject(with: Data(trimmed.utf8)),
-              let message = object as? [String: Any]
-        else {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(trimmed.utf8)) else {
             return Self.encode(Self.error(id: NSNull(), code: -32700, message: "Parse error"))
+        }
+        guard let message = object as? [String: Any] else {
+            // Lotes saíram do protocolo (2025-06-18): uma mensagem por linha.
+            return Self.encode(Self.error(id: NSNull(), code: -32600, message: "Invalid Request: send one message per line"))
         }
         let id = message["id"]
         guard let method = message["method"] as? String else {
@@ -102,7 +125,7 @@ struct MCPServer {
                 .supportedProtocolVersions[0]
             return [
                 "protocolVersion": version,
-                "capabilities": ["tools": ["listChanged": false]],
+                "capabilities": ["tools": ["listChanged": true]],
                 "serverInfo": ["name": Self.serverName, "title": "MAC-LIMPO", "version": Self.version],
                 "instructions": Self.instructions
             ]
@@ -116,7 +139,12 @@ struct MCPServer {
             }
             let arguments = params["arguments"] as? [String: Any] ?? [:]
             do {
-                let payload = try await call(tool: name, arguments: arguments)
+                var payload = try await call(tool: name, arguments: arguments)
+                if let previous = Self.resumedFrom.get() {
+                    Self.resumedFrom.set(nil)
+                    payload["server_notice"] = "MAC-LIMPO was updated from \(previous) to \(Self.version) during this session. "
+                        + "This server reloaded itself: tools and categories may have changed (tools/list, list_categories)."
+                }
                 return Self.toolResult(payload)
             } catch let failure as ToolError {
                 // Erro da ferramenta (argumento errado, recusa): o agente lê e corrige.
@@ -205,7 +233,7 @@ struct MCPServer {
             [
                 "name": "scan",
                 "title": "Scan cleaning categories",
-                "description": "Measures how much space MAC-LIMPO can free, per category, without deleting anything. Omit categories to scan all of them (slow), or pass ids from list_categories.",
+                "description": "Measures how much space MAC-LIMPO can free, per category, without deleting anything. Omit categories to scan all of them (slow), or pass ids from list_categories. Answers within about 45 seconds: categories still being measured come in still_measuring, and calling scan again with them returns the rest.",
                 "inputSchema": [
                     "type": "object",
                     "properties": [
@@ -230,7 +258,9 @@ struct MCPServer {
                 "name": "clean",
                 "title": "Clean categories",
                 "description": """
-                Cleans the named categories (required; there is no clean-all). Items go to the Trash unless the category's \
+                Cleans the named categories (required; there is no clean-all), one at a time. A long cleanup answers with \
+                status "running" after about 45 seconds and keeps going: call clean again with the same categories to get the \
+                result. Items go to the Trash unless the category's \
                 removal is permanent (Docker prune, cargo clean, Xcode DerivedData…). The Trash itself can't be emptied here, and \
                 categories with requires_user_choice (Android emulators, iOS simulators) are refused and left out of totals. \
                 Ask the user before calling.
@@ -390,14 +420,16 @@ struct MCPServer {
                 else { throw ToolError(message: "Unknown group: \(group)") }
                 categories = categories.filter { $0.group == match }
             }
-            let results = await Self.scan(categories)
+            let (results, pending) = await ScanBoard.shared.results(for: categories, budget: Self.replyBudget)
             let total = ScanResult.totalEstimatedSize(results.values.filter { !$0.category.requiresItemChoice })
-            return [
+            var payload: [String: Any] = [
                 "total_bytes": total,
                 "total": FileSystemHelper.shared.formatBytes(total),
                 "categories": categories.compactMap { category in results[category].map { Self.describe($0) } }
                     .sorted { ($0["size_bytes"] as? Int64 ?? 0) > ($1["size_bytes"] as? Int64 ?? 0) }
             ]
+            Self.notePending(pending, in: &payload)
+            return payload
         case "clean":
             let jobs = Self.jobs(in: arguments)
             if !jobs.isEmpty, Self.onlyJobs(arguments) {
@@ -420,7 +452,23 @@ struct MCPServer {
                     message: "\(category.rawValue) hold apps, accounts and data that can't be recreated, so agents can't clean them. The user picks them one by one in MAC-LIMPO."
                 )
             }
-            var cleaned = await Self.clean(categories)
+            var cleaned: [String: Any]
+            switch await CleanBoard.shared.clean(categories, budget: Self.replyBudget) {
+            case let .finished(results):
+                cleaned = Self.describe(cleaned: results)
+            case let .running(done, pending):
+                // Com jobs junto, eles esperam a limpeza terminar: na próxima chamada.
+                return [
+                    "status": "running",
+                    "categories": done.map(Self.describe),
+                    "still_cleaning": pending.map(Self.id(of:)),
+                    "note": "The cleanup is still running in the background. Call clean again with the same categories to get the result — it resumes this cleanup, it doesn't start another one."
+                ]
+            case let .busy(others):
+                throw ToolError(
+                    message: "Another cleanup is still running (\(others.map(Self.id(of:)).joined(separator: ", "))). Call clean with those same categories to wait for it, then ask again."
+                )
+            }
             if !jobs.isEmpty {
                 let mcp = JobsMCP(client: Self.clientName.get())
                 var rows: [[String: Any]] = []
@@ -457,12 +505,15 @@ struct MCPServer {
                 else { throw ToolError(message: "artifacts must be an array of paths") }
                 only = Set(paths.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
             }
+            await Self.destructiveGate.acquire()
             let result = await ProjectCleaningService().cleanArtifacts(
                 in: [root],
                 only: only,
                 minimumSize: 0,
                 ignoring: Self.ownProcesses
             )
+            Self.destructiveGate.release()
+            Self.announceCleaned([CleaningCategory.development.rawValue])
             return [
                 "project": root,
                 "moved_to_trash": result.filesRemoved,
@@ -554,47 +605,34 @@ struct MCPServer {
         return info
     }
 
-    static func scan(_ categories: [CleaningCategory]) async -> [CleaningCategory: ScanResult] {
-        let services = CleaningServiceRegistry.shared.services
-        return await withTaskGroup(of: ScanResult?.self) { group in
-            for category in categories {
-                guard let service = services[category] else { continue }
-                group.addTask { await service.scan(progress: nil) }
-            }
-            var results: [CleaningCategory: ScanResult] = [:]
-            for await result in group {
-                if let result { results[result.category] = result }
-            }
-            return results
-        }
+    /// Diz ao agente o que ficou medindo depois do limite da resposta.
+    static func notePending(_ pending: [CleaningCategory], in payload: inout [String: Any]) {
+        guard !pending.isEmpty else { return }
+        payload["partial"] = true
+        payload["still_measuring"] = pending.map(id(of:))
+        payload["note"] = "These categories take longer and are still being measured in the background; the totals don't include them yet. Call scan again with these ids to get them."
     }
 
-    /// Uma categoria por vez, como no popover: duas limpezas paralelas
-    /// disputariam os mesmos caminhos (npm em Dev Packages e System Data).
-    static func clean(_ categories: [CleaningCategory]) async -> [String: Any] {
-        let services = CleaningServiceRegistry.shared.services
-        var rows: [[String: Any]] = []
-        var freed: Int64 = 0
-        for category in categories {
-            guard let service = services[category] else { continue }
-            let result = await service.clean()
-            freed += result.bytesRemoved
-            rows.append([
-                "id": id(of: category),
-                "name": category.rawValue,
-                "removal": category.removal == .trash ? "trash" : "permanent",
-                "freed_bytes": result.bytesRemoved,
-                "freed": FileSystemHelper.shared.formatBytes(result.bytesRemoved),
-                "items": result.filesRemoved,
-                "errors": result.errors,
-                "success": result.success
-            ])
-            Logger.shared.log("MCP clean \(category.rawValue): \(result.bytesRemoved) bytes", level: .info)
-        }
+    static func describe(_ result: CleaningResult) -> [String: Any] {
+        [
+            "id": id(of: result.category),
+            "name": result.category.rawValue,
+            "removal": result.category.removal == .trash ? "trash" : "permanent",
+            "freed_bytes": result.bytesRemoved,
+            "freed": FileSystemHelper.shared.formatBytes(result.bytesRemoved),
+            "items": result.filesRemoved,
+            "errors": result.errors,
+            "success": result.success
+        ]
+    }
+
+    static func describe(cleaned results: [CleaningResult]) -> [String: Any] {
+        let freed = results.reduce(Int64(0)) { $0 + $1.bytesRemoved }
         return [
+            "status": "finished",
             "freed_bytes": freed,
             "freed": FileSystemHelper.shared.formatBytes(freed),
-            "categories": rows,
+            "categories": results.map(describe),
             "disk": DiskPressure.current().payload,
             "note": "Items sent to the Trash free their space when the Trash is emptied."
         ]
@@ -611,10 +649,12 @@ struct MCPServer {
             }
             return found
         }
-        let measured: [CleaningCategory: ScanResult] = if measure {
-            await scan(DevEcosystem.allCases.flatMap(\.categories) + DevEcosystem.sharedCategories)
-        } else {
-            [:]
+        var measured: [CleaningCategory: ScanResult] = [:]
+        var pending: [CleaningCategory] = []
+        if measure {
+            (measured, pending) = await ScanBoard.shared.results(
+                for: DevEcosystem.allCases.flatMap(\.categories) + DevEcosystem.sharedCategories, budget: replyBudget - 5
+            )
         }
 
         func sizes(_ categories: [CleaningCategory]) -> [[String: Any]] {
@@ -658,7 +698,8 @@ struct MCPServer {
             let total = ScanResult.totalEstimatedSize(measured.values.filter { !$0.category.requiresItemChoice })
             payload["total_bytes"] = total
             payload["total"] = FileSystemHelper.shared.formatBytes(total)
-            payload["note"] = "development (Project Builds) covers node_modules, bin/obj, .build, build, .dart_tool and .gradle under your project folders (MAC-LIMPO Settings › Project Folders); rustTargets covers Rust target/ folders."
+            notePending(pending, in: &payload)
+            payload["about"] = "development (Project Builds) covers node_modules, bin/obj, .build, build, .dart_tool and .gradle under your project folders (MAC-LIMPO Settings › Project Folders); rustTargets covers Rust target/ folders."
         }
         return payload
     }
